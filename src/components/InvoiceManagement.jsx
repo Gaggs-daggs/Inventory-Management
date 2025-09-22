@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import {
   Box,
   Card,
@@ -94,7 +95,7 @@ import NotificationService from '../services/notificationService';
 
 const API_BASE_URL = 'http://localhost:8000';
 
-const InvoiceManagement = () => {
+const InvoiceManagement = ({ currentUser }) => {
   const [invoices, setInvoices] = useState([]);
   const [filteredInvoices, setFilteredInvoices] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -164,7 +165,10 @@ const InvoiceManagement = () => {
 
   // Enhanced filtering effect
   useEffect(() => {
-    applyFilters();
+    // Only apply filters if we actually have invoices loaded
+    if (invoices.length > 0) {
+      applyFilters();
+    }
   }, [searchQuery, invoices, filters]);
 
   // Fetch additional data for filters
@@ -214,8 +218,23 @@ const InvoiceManagement = () => {
   const applyFilters = () => {
     let filtered = [...invoices];
     
-    console.log('Applying filters:', filters);
+    console.log('=== APPLYING FILTERS ===');
+    console.log('Filters object:', filters);
+    console.log('Search query:', searchQuery);
     console.log('Total invoices before filtering:', invoices.length);
+
+    // Skip filtering if we just loaded data and have no active filters
+    const hasActiveFilters = Object.values(filters).some(value => {
+      if (typeof value === 'string') return value.trim() !== '';
+      if (typeof value === 'number') return value !== 0 && value !== 10000;
+      return false;
+    });
+    
+    if (!hasActiveFilters && !searchQuery.trim()) {
+      console.log('No active filters, showing all invoices');
+      setFilteredInvoices(filtered);
+      return;
+    }
 
     // Apply search query
     if (searchQuery.trim()) {
@@ -281,13 +300,18 @@ const InvoiceManagement = () => {
       console.log('After department filter:', filtered.length);
     }
 
-    // Apply date range filter
+    // Apply date range filter - Fix timezone issues by comparing only date parts
     if (filters.dateFrom) {
       console.log('Applying date from filter:', filters.dateFrom);
       filtered = filtered.filter(invoice => {
         const invoiceDate = new Date(invoice.issue_date);
         const fromDate = new Date(filters.dateFrom);
-        return invoiceDate >= fromDate;
+        
+        // Normalize both dates to midnight for accurate comparison
+        const invoiceDateOnly = new Date(invoiceDate.getFullYear(), invoiceDate.getMonth(), invoiceDate.getDate());
+        const fromDateOnly = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+        
+        return invoiceDateOnly >= fromDateOnly;
       });
       console.log('After date from filter:', filtered.length);
     }
@@ -296,7 +320,12 @@ const InvoiceManagement = () => {
       filtered = filtered.filter(invoice => {
         const invoiceDate = new Date(invoice.issue_date);
         const toDate = new Date(filters.dateTo);
-        return invoiceDate <= toDate;
+        
+        // Normalize both dates to midnight for accurate comparison
+        const invoiceDateOnly = new Date(invoiceDate.getFullYear(), invoiceDate.getMonth(), invoiceDate.getDate());
+        const toDateOnly = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+        
+        return invoiceDateOnly <= toDateOnly;
       });
       console.log('After date to filter:', filtered.length);
     }
@@ -372,10 +401,19 @@ const InvoiceManagement = () => {
       value = value === '' ? (filterName === 'amountMin' ? 0 : 10000) : parseFloat(value);
     }
     
-    setFilters(prev => ({
-      ...prev,
-      [filterName]: value
-    }));
+    console.log(`Filter changed: ${filterName} = ${value}`);
+    
+    setFilters(prev => {
+      const newFilters = {
+        ...prev,
+        [filterName]: value
+      };
+      console.log('New filters state:', newFilters);
+      return newFilters;
+    });
+    
+    // Trigger immediate re-filtering
+    setTimeout(() => applyFilters(), 0);
   };
 
   const handleAmountRangeChange = (event, newValue) => {
@@ -387,7 +425,7 @@ const InvoiceManagement = () => {
   };
 
   const clearAllFilters = () => {
-    setFilters({
+    const clearedFilters = {
       status: '',
       invoice_type: '',
       student_id: '',
@@ -399,8 +437,15 @@ const InvoiceManagement = () => {
       amountMax: 10000,
       component: '',
       invoiceNumber: ''
-    });
+    };
+    setFilters(clearedFilters);
     setSearchQuery('');
+    
+    // Force immediate re-filtering with cleared filters
+    setTimeout(() => {
+      console.log('Clearing all filters, applying with:', clearedFilters);
+      applyFilters();
+    }, 0);
   };
 
   const getActiveFilterCount = () => {
@@ -417,17 +462,14 @@ const InvoiceManagement = () => {
   const fetchInvoices = async () => {
     try {
       setLoading(true);
-      const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value) params.append(key, value);
-      });
       
-      const response = await fetch(`${API_BASE_URL}/api/invoices?${params}`);
+      // Fetch all invoices (don't apply server-side filtering)
+      const response = await fetch(`${API_BASE_URL}/api/invoices/`);
       const data = await response.json();
       
       if (response.ok) {
+        console.log('Fetched invoices:', data.length);
         setInvoices(data);
-        setFilteredInvoices(data);
         
         // Debug: Log invoice data to see available fields
         console.log('Sample invoice data:', data[0]);
@@ -487,17 +529,53 @@ const InvoiceManagement = () => {
 
   const handleViewInvoice = async (invoiceId) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/invoices/${invoiceId}`);
-      const data = await response.json();
+      console.log('🔍 Attempting to fetch invoice details for ID:', invoiceId);
+      console.log('🔍 Invoice ID type:', typeof invoiceId);
       
-      if (response.ok) {
-        setSelectedInvoice(data);
-        setViewDialogOpen(true);
-      } else {
-        setError('Failed to fetch invoice details');
+      // First try the standard endpoint
+      let response = await fetch(`${API_BASE_URL}/api/invoices/${invoiceId}`);
+      
+      console.log('🔍 Response status:', response.status);
+      console.log('🔍 Response ok:', response.ok);
+      
+      if (!response.ok) {
+        // If standard endpoint fails, check if this might be an OCR invoice with different format
+        if (response.status === 404) {
+          console.log('🔍 Invoice not found with standard endpoint, checking alternative formats...');
+          
+          // Try fetching all invoices and find by matching criteria
+          const allInvoicesResponse = await fetch(`${API_BASE_URL}/api/invoices/`);
+          if (allInvoicesResponse.ok) {
+            const allInvoices = await allInvoicesResponse.json();
+            const targetInvoice = allInvoices.find(inv => 
+              inv.id === invoiceId || 
+              inv.invoice_number === invoiceId ||
+              String(inv.id) === String(invoiceId)
+            );
+            
+            if (targetInvoice) {
+              console.log('🔍 Found invoice in list:', targetInvoice);
+              setSelectedInvoice(targetInvoice);
+              setViewDialogOpen(true);
+              return;
+            }
+          }
+        }
+        
+        const errorText = await response.text();
+        console.error('🔍 Error response:', errorText);
+        setError(`Failed to fetch invoice details: ${response.status} - ${errorText}`);
+        return;
       }
+      
+      const data = await response.json();
+      console.log('🔍 Invoice data received:', data);
+      
+      setSelectedInvoice(data);
+      setViewDialogOpen(true);
     } catch (err) {
-      setError('Network error while fetching invoice details');
+      console.error('🔍 Network error details:', err);
+      setError(`Network error while fetching invoice details: ${err.message}`);
     }
   };
 
@@ -1125,8 +1203,8 @@ const InvoiceManagement = () => {
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 1 }}>
-            {/* Bulk Delete Button - only show when items are selected */}
-            {selectedInvoices.length > 0 && (
+            {/* Bulk Delete Button - only show when items are selected and user is not viewer */}
+            {selectedInvoices.length > 0 && currentUser?.role !== 'viewer' && (
               <Button
                 variant="outlined"
                 startIcon={<DeleteIcon fontSize="small" />}
@@ -1717,21 +1795,30 @@ const InvoiceManagement = () => {
                       }}>
                         <Box>
                           <Typography variant="body2" sx={{ color: '#1F2937', fontWeight: 600 }}>
-                            ${(() => {
+                            {(() => {
                               // Try to get total from invoice level first
                               const invoiceTotal = parseFloat(invoice.total_amount || invoice.total_value || 0);
-                              if (invoiceTotal > 0) return invoiceTotal.toFixed(2);
+                              const isOCRInvoice = invoice.issued_by && (invoice.issued_by.includes('OCR') || invoice.issued_by.includes('Bulk'));
+                              
+                              if (invoiceTotal > 0) {
+                                return `₹${invoiceTotal.toFixed(2)}`;
+                              }
                               
                               // If no invoice total, calculate from items if available
                               if (invoice.items && invoice.items.length > 0) {
                                 const itemsTotal = invoice.items.reduce((sum, item) => {
                                   return sum + (parseFloat(item.total_value) || (parseFloat(item.unit_value || 0) * parseInt(item.quantity || 1)));
                                 }, 0);
-                                return itemsTotal.toFixed(2);
+                                if (itemsTotal > 0) return `₹${itemsTotal.toFixed(2)}`;
                               }
                               
-                              // Default to 0.00
-                              return '0.00';
+                              // Show special message for OCR invoices with 0 value
+                              if (isOCRInvoice) {
+                                return <span style={{ color: '#EF4444', fontStyle: 'italic' }}>OCR: Price Not Detected</span>;
+                              }
+                              
+                              // Default to ₹0.00 for regular invoices
+                              return '₹0.00';
                             })()}
                           </Typography>
                           <Typography variant="caption" sx={{ color: '#6B7280' }}>
@@ -1763,7 +1850,10 @@ const InvoiceManagement = () => {
                             color: (invoice.expected_return_date || invoice.due_date) ? '#1F2937' : '#9CA3AF',
                             fontWeight: (invoice.expected_return_date || invoice.due_date) ? 500 : 400
                           }}>
-                            {(invoice.expected_return_date || invoice.due_date) ? formatDate(invoice.expected_return_date || invoice.due_date) : 'Not Set'}
+                            {(invoice.expected_return_date || invoice.due_date) ? 
+                              formatDate(invoice.expected_return_date || invoice.due_date) : 
+                              <span style={{ color: '#EF4444', fontStyle: 'italic' }}>OCR: Date Not Detected</span>
+                            }
                           </Typography>
                         </Box>
                       </TableCell>
@@ -1824,21 +1914,24 @@ const InvoiceManagement = () => {
                         color: '#1F2937'
                       }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-                          <IconButton
-                            onClick={() => handleDeleteClick(invoice)}
-                            title="Delete Invoice"
-                            size="small"
-                            sx={{
-                              color: '#FF5252',
-                              p: 0.25,
-                              '&:hover': {
-                                backgroundColor: 'rgba(255, 82, 82, 0.1)',
-                                transform: 'scale(1.1)'
-                              }
-                            }}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
+                          {/* Delete button - hidden for viewers */}
+                          {currentUser?.role !== 'viewer' && (
+                            <IconButton
+                              onClick={() => handleDeleteClick(invoice)}
+                              title="Delete Invoice"
+                              size="small"
+                              sx={{
+                                color: '#FF5252',
+                                p: 0.25,
+                                '&:hover': {
+                                  backgroundColor: 'rgba(255, 82, 82, 0.1)',
+                                  transform: 'scale(1.1)'
+                                }
+                              }}
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          )}
                           <IconButton
                             onClick={() => handleViewInvoice(invoice.id)}
                             title="View Invoice"
@@ -1948,13 +2041,14 @@ const InvoiceManagement = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Floating Action Buttons for Creating Invoices */}
-      <Box
-        
-        
-        
-      >
-        <SpeedDial
+      {/* Floating Action Buttons for Creating Invoices - hidden for viewers */}
+      {currentUser?.role !== 'viewer' && (
+        <Box
+          
+          
+          
+        >
+          <SpeedDial
           ariaLabel="Create Invoice Options"
           sx={{ 
             position: 'fixed', 
@@ -1984,12 +2078,16 @@ const InvoiceManagement = () => {
             }
           }}
           icon={
-            <Box
+            <motion.div
               animate={{ 
                 rotate: speedDialOpen ? 45 : 0,
                 scale: speedDialOpen ? 1.2 : 1
               }}
-              
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
             >
               <AddIcon 
                 sx={{ 
@@ -1997,7 +2095,7 @@ const InvoiceManagement = () => {
                   color: '#FFFFFF'
                 }} 
               />
-            </Box>
+            </motion.div>
           }
           open={speedDialOpen}
           onClose={() => setSpeedDialOpen(false)}
@@ -2020,7 +2118,7 @@ const InvoiceManagement = () => {
           />
           <SpeedDialAction
             icon={
-              <Box
+              <motion.div
                 animate={{ 
                   y: [0, -5, 0],
                   scale: [1, 1.1, 1]
@@ -2034,9 +2132,14 @@ const InvoiceManagement = () => {
                   scale: 1.3,
                   transition: { duration: 0.3 }
                 }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
               >
                 <CloudUploadIcon sx={{ fontSize: '1.5rem' }} />
-              </Box>
+              </motion.div>
             }
             tooltipTitle="Bulk Upload Invoice Images"
             onClick={() => {
@@ -2046,7 +2149,7 @@ const InvoiceManagement = () => {
           />
           <SpeedDialAction
             icon={
-              <Box
+              <motion.div
                 animate={{ 
                   x: [0, 3, -3, 0],
                   scale: [1, 1.1, 1]
@@ -2061,9 +2164,14 @@ const InvoiceManagement = () => {
                   rotate: 5,
                   transition: { duration: 0.3 }
                 }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
               >
                 <NoteAddIcon sx={{ fontSize: '1.5rem' }} />
-              </Box>
+              </motion.div>
             }
             tooltipTitle="Bulk CSV Upload"
             onClick={() => {
@@ -2073,6 +2181,7 @@ const InvoiceManagement = () => {
           />
         </SpeedDial>
       </Box>
+      )}
 
       {/* Snackbar for messages */}
       <Snackbar 

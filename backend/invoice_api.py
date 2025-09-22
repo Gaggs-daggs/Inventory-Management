@@ -39,8 +39,13 @@ try:
     # Try importing tesseract
     try:
         import pytesseract
-        # Configure Tesseract path for Windows
-        pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+        # Configure Tesseract path for different platforms
+        import platform
+        if platform.system() == "Darwin":  # macOS
+            pytesseract.pytesseract.tesseract_cmd = '/opt/homebrew/bin/tesseract'
+        elif platform.system() == "Windows":
+            pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+        # For Linux, tesseract is usually in PATH
         print("Tesseract imported successfully")
     except ImportError as tess_error:
         print(f"Tesseract not available: {tess_error}")
@@ -393,6 +398,9 @@ async def create_invoice_with_student_and_image(
     lender_name: str = Form(None),  # Added lender_name parameter for staff auto-creation
     ocr_confidence: float = Form(None),
     ocr_text: str = Form(None),
+    total_value: float = Form(None),  # Add total_value parameter for OCR price data
+    components: str = Form(None),  # Add components parameter for OCR component data
+    expected_return_date: str = Form(None),  # Add expected_return_date parameter for OCR date data
     file: UploadFile = File(None),
     db: DatabaseManager = Depends(get_db)
 ):
@@ -550,15 +558,31 @@ async def create_invoice_with_student_and_image(
         else:
             api_logger.info("ℹ️ No lender_name provided, skipping staff processing")
         
-        # Step 3: Create the invoice
+        # Step 3: Calculate total value from components if provided
+        final_total_value = total_value or 0.0
+        components_count = 0
+        
+        if components:
+            try:
+                import json
+                components_data_preview = json.loads(components)
+                components_count = len(components_data_preview)
+                calculated_total = sum(component.get('total_value', 0.0) for component in components_data_preview)
+                if calculated_total > 0:
+                    final_total_value = calculated_total
+                    api_logger.info(f"🧮 Calculated total from {components_count} components: ₹{final_total_value:.2f}")
+            except Exception as e:
+                api_logger.error(f"❌ Error parsing components for total calculation: {e}")
+        
+        # Step 4: Create the invoice
         invoice_uuid = str(uuid.uuid4())
         
         # lender_id and issued_by_lender are now set above during staff processing
         
         invoice_query = """
         INSERT INTO invoices (
-            id, student_id, invoice_type, status, due_date, issued_by, notes, lender_id, issued_by_lender
-        ) VALUES (%s, %s, %s, 'issued', %s, %s, %s, %s, %s)
+            id, student_id, invoice_type, status, due_date, expected_return_date, issued_by, notes, lender_id, issued_by_lender, total_value, total_items
+        ) VALUES (%s, %s, %s, 'issued', %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING *
         """
         
@@ -571,15 +595,67 @@ async def create_invoice_with_student_and_image(
             except:
                 parsed_due_date = None
         
+        # Parse expected_return_date if provided
+        parsed_expected_return_date = None
+        if expected_return_date:
+            try:
+                from datetime import datetime
+                parsed_expected_return_date = datetime.strptime(expected_return_date, '%Y-%m-%d').date()
+            except:
+                parsed_expected_return_date = None
+        
         invoice_result = db.execute_query(
             invoice_query, 
-            (invoice_uuid, actual_student_id, invoice_type, parsed_due_date, issued_by, notes, lender_id, issued_by_lender)
+            (invoice_uuid, actual_student_id, invoice_type, parsed_due_date, parsed_expected_return_date, issued_by, notes, lender_id, issued_by_lender, final_total_value, components_count)
         )
         
         if not invoice_result:
             raise HTTPException(status_code=500, detail="Failed to create invoice")
         
         created_invoice = invoice_result[0]
+        
+        # Step 4a: Add components if provided by OCR
+        api_logger.info(f"🔍 DEBUG: components parameter = '{components}' (type: {type(components)})")
+        api_logger.info(f"🔍 DEBUG: components is truthy = {bool(components)}")
+        if components:
+            try:
+                import json
+                components_data = json.loads(components)
+                api_logger.info(f"🧩 Adding {len(components_data)} components from OCR to invoice {created_invoice['invoice_number']}")
+                
+                for component in components_data:
+                    component_query = """
+                    INSERT INTO invoice_items (
+                        id, invoice_id, product_name, product_sku, quantity, unit_value, total_value
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """
+                    
+                    component_id = str(uuid.uuid4())
+                    unit_value = component.get('unit_value', 0.0)
+                    quantity = component.get('quantity', 1)
+                    total_value = component.get('total_value', quantity * unit_value)
+                    
+                    db.execute_query(
+                        component_query,
+                        (
+                            component_id,
+                            created_invoice['id'],
+                            component.get('name', 'Unknown Component'),
+                            component.get('sku', 'OCR-AUTO'),  # Auto-generated SKU for OCR components
+                            quantity,
+                            unit_value,
+                            total_value
+                        )
+                    )
+                    api_logger.info(f"✅ Added component: {component.get('name')} - ₹{component.get('total_value', 0)}")
+                
+                api_logger.info(f"✅ Successfully added {len(components_data)} components to invoice {created_invoice['invoice_number']}")
+                    
+            except Exception as e:
+                api_logger.error(f"❌ Failed to add components from OCR: {e}")
+                # Don't fail the entire invoice creation, just log the error
+        else:
+            api_logger.info(f"ℹ️ No components provided for invoice {created_invoice['invoice_number']}")
         
         # Step 4: Store the image if provided
         image_stored = False

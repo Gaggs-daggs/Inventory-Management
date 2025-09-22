@@ -113,18 +113,6 @@ const menuItems = [
       { id: 'data-export', label: 'Data Export', icon: <DatabaseIcon />, path: '/tools/export' },
       { id: 'system-backup', label: 'System Backup', icon: <DatabaseIcon />, path: '/tools/backup' }
     ]
-  },
-  {
-    id: 'settings',
-    label: 'System Settings',
-    icon: <SettingsIcon />,
-    path: '/settings',
-    subItems: [
-      { id: 'general-settings', label: 'General Settings', icon: <SettingsIcon />, path: '/settings/general' },
-      { id: 'user-management', label: 'User Management', icon: <PeopleIcon />, path: '/settings/users' },
-      { id: 'notification-settings', label: 'Notifications', icon: <NotificationsIcon />, path: '/settings/notifications' },
-      { id: 'database-settings', label: 'Database Config', icon: <DatabaseIcon />, path: '/settings/database' }
-    ]
   }
 ];
 

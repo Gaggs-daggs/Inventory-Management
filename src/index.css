@@ -333,17 +333,16 @@ code {
   }
 }
 
-/* Focus styles for dark theme */
+/* Focus styles for dark theme - no outline rectangles */
 *:focus {
-  outline: 2px solid #00D4AA;
-  outline-offset: 2px;
+  outline: none;
 }
 
 button:focus,
 input:focus,
 select:focus,
 textarea:focus {
-  box-shadow: 0 0 0 3px rgba(0, 212, 170, 0.2);
+  box-shadow: none;
 }
 
 /* Selection styles */
@@ -517,10 +516,10 @@ textarea:focus {
 .hover\:-translate-y-1:hover { transform: translateY(-0.25rem); }
 .hover\:-translate-y-0\.5:hover { transform: translateY(-0.125rem); }
 
-.focus\:outline-none:focus { outline: 2px solid transparent; outline-offset: 2px; }
-.focus\:ring-2:focus { box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5); }
-.focus\:ring-blue-500:focus { box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5); }
-.focus\:border-blue-500:focus { border-color: #3b82f6; }
+.focus\:outline-none:focus { outline: none; }
+.focus\:ring-2:focus { box-shadow: none; }
+.focus\:ring-blue-500:focus { box-shadow: none; }
+.focus\:border-blue-500:focus { border-color: transparent; }
 
 .transform { transform: translateX(0) translateY(0) rotate(0) skewX(0) skewY(0) scaleX(1) scaleY(1); }
 
@@ -689,4 +688,32 @@ textarea:focus {
   .lg\:px-8 { padding-left: 2rem; padding-right: 2rem; }
   .lg\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Global override for Material-UI and other component focus styles */
+.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline {
+  border-color: #cbd5e1 !important;
+}
+
+.MuiTextField-root .MuiOutlinedInput-root.Mui-focused fieldset {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Remove all focus rings and outlines globally */
+.MuiInputBase-root.Mui-focused {
+  box-shadow: none !important;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }

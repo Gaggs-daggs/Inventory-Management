@@ -105,6 +105,10 @@ const Orders = () => {
   // Filter states
   const [statusFilter, setStatusFilter] = useState('all');
   const [studentFilter, setStudentFilter] = useState('');
+  const [lendingDateFromFilter, setLendingDateFromFilter] = useState('');
+  const [lendingDateToFilter, setLendingDateToFilter] = useState('');
+  const [returnDateFromFilter, setReturnDateFromFilter] = useState('');
+  const [returnDateToFilter, setReturnDateToFilter] = useState('');
 
   // API calls
   const fetchOrders = async () => {
@@ -115,6 +119,10 @@ const Orders = () => {
       
       if (statusFilter !== 'all') params.push(`status=${statusFilter}`);
       if (studentFilter) params.push(`student_id=${studentFilter}`);
+      if (lendingDateFromFilter) params.push(`lending_date_from=${lendingDateFromFilter}`);
+      if (lendingDateToFilter) params.push(`lending_date_to=${lendingDateToFilter}`);
+      if (returnDateFromFilter) params.push(`return_date_from=${returnDateFromFilter}`);
+      if (returnDateToFilter) params.push(`return_date_to=${returnDateToFilter}`);
       if (params.length > 0) url += `?${params.join('&')}`;
       
       const response = await fetch(url, {
@@ -472,7 +480,7 @@ const Orders = () => {
       {/* Filters */}
       <Paper sx={{ p: 2, mb: 3 }}>
         <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} md={4}>
+          <Grid item xs={12} md={3}>
             <FormControl fullWidth>
               <InputLabel>Filter by Status</InputLabel>
               <Select
@@ -489,7 +497,7 @@ const Orders = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} md={4}>
+          <Grid item xs={12} md={3}>
             <FormControl fullWidth>
               <InputLabel>Filter by Student</InputLabel>
               <Select
@@ -506,7 +514,83 @@ const Orders = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} md={4}>
+          <Grid item xs={12} md={2}>
+            <Button
+              variant="outlined"
+              color="secondary"
+              fullWidth
+              onClick={() => {
+                setStatusFilter('all');
+                setStudentFilter('');
+                setLendingDateFromFilter('');
+                setLendingDateToFilter('');
+                setReturnDateFromFilter('');
+                setReturnDateToFilter('');
+              }}
+            >
+              Clear Filters
+            </Button>
+          </Grid>
+        </Grid>
+        
+        {/* Date Filters Row */}
+        <Grid container spacing={2} alignItems="center" sx={{ mt: 1 }}>
+          <Grid item xs={12}>
+            <Typography variant="body2" fontWeight="bold" color="primary">
+              Date Filters:
+            </Typography>
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <TextField
+              fullWidth
+              label="Lending Date From"
+              type="date"
+              value={lendingDateFromFilter}
+              onChange={(e) => setLendingDateFromFilter(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              size="small"
+              helperText="Filter by request date"
+            />
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <TextField
+              fullWidth
+              label="Lending Date To"
+              type="date"
+              value={lendingDateToFilter}
+              onChange={(e) => setLendingDateToFilter(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              size="small"
+              helperText="Filter by request date"
+            />
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <TextField
+              fullWidth
+              label="Return Date From"
+              type="date"
+              value={returnDateFromFilter}
+              onChange={(e) => setReturnDateFromFilter(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              size="small"
+              helperText="Filter by return date"
+            />
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <TextField
+              fullWidth
+              label="Return Date To"
+              type="date"
+              value={returnDateToFilter}
+              onChange={(e) => setReturnDateToFilter(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              size="small"
+              helperText="Filter by return date"
+            />
+          </Grid>
+        </Grid>
+        <Grid container spacing={2} alignItems="center" sx={{ mt: 1 }}>
+          <Grid item xs={12}>
             <Typography variant="body2" color="text.secondary">
               Showing {filteredOrders.length} of {orders.length} orders
             </Typography>

@@ -190,7 +190,7 @@ async def login(login_data: LoginRequest):
             cursor.execute("""
                 SELECT id, username, email, password_hash, full_name, role, status, is_active 
                 FROM users 
-                WHERE (username = %s OR email = %s) AND is_active = true
+                WHERE (username = %s OR email = %s) AND is_active = true AND status = 'active'
             """, (login_data.username, login_data.username))
             
             db_result = cursor.fetchone()
@@ -222,14 +222,15 @@ async def login(login_data: LoginRequest):
     if not user:
         for db_user in users_db:
             if (db_user["username"] == login_data.username or db_user["email"] == login_data.username):
-                if login_data.password == db_user["password"]:  # Plain text comparison
+                # Check if user is active and password matches
+                if db_user.get("status", "active") == "active" and login_data.password == db_user["password"]:
                     user = db_user
                     break
     
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username/email or password"
+            detail="Invalid credentials or account is inactive"
         )
     
     # Create simple token
@@ -527,6 +528,68 @@ async def get_audit_logs(limit: int = 50):
         }
     ]
     return mock_logs
+
+@simple_auth_router.put("/users/{user_id}/status")
+async def update_user_status(user_id: int, status_data: dict):
+    """Update user status by ID"""
+    conn = get_db_connection()
+    if not conn:
+        raise HTTPException(status_code=500, detail="Database connection failed")
+    
+    try:
+        cursor = conn.cursor()
+        
+        # Check if user exists
+        cursor.execute("SELECT * FROM users WHERE id = %s", (user_id,))
+        user = cursor.fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        # Get the new status
+        new_status = status_data.get('status')
+        if not new_status or new_status not in ['active', 'inactive', 'suspended', 'pending']:
+            raise HTTPException(status_code=400, detail="Invalid status. Must be one of: active, inactive, suspended, pending")
+        
+        # Update user status
+        cursor.execute(
+            "UPDATE users SET status = %s WHERE id = %s",
+            (new_status, user_id)
+        )
+        
+        conn.commit()
+        
+        # Fetch updated user
+        cursor.execute("""
+            SELECT id, username, email, full_name, role, status, 
+                   created_at, last_login, force_password_change
+            FROM users WHERE id = %s
+        """, (user_id,))
+        
+        updated_user = cursor.fetchone()
+        
+        if updated_user:
+            return {
+                "id": updated_user[0],
+                "username": updated_user[1],
+                "email": updated_user[2], 
+                "full_name": updated_user[3],
+                "role": updated_user[4],
+                "status": updated_user[5],
+                "created_at": updated_user[6].isoformat() if updated_user[6] else None,
+                "last_login": updated_user[7].isoformat() if updated_user[7] else None,
+                "force_password_change": updated_user[8]
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to fetch updated user")
+            
+    except Exception as e:
+        conn.rollback()
+        if "Invalid status" in str(e) or "User not found" in str(e):
+            raise e
+        raise HTTPException(status_code=500, detail=f"Failed to update user status: {str(e)}")
+    finally:
+        cursor.close()
+        conn.close()
 
 # Export the router
 router = simple_auth_router

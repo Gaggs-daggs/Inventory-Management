@@ -65,7 +65,7 @@ import CompactFilters from './CompactFilters';
 const API_BASE_URL = 'http://localhost:8000';
 
 // List View Component
-const ListView = ({ type = 'products' }) => {
+const ListView = ({ type = 'products', currentUser }) => {
   const [data, setData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -204,12 +204,13 @@ const ListView = ({ type = 'products' }) => {
       moduleType: 'orders',
       icon: <AssignmentIcon />,
       endpoint: '/api/orders',
+      dateField: 'requested_date', // This is the lending date field
       columns: [
         { key: 'order_number', label: 'Lending #', type: 'number', prefix: '' },
         { key: 'student_name', label: 'Student', type: 'text' },
         { key: 'lender_name', label: 'Assigned Lender', type: 'text' },
         { key: 'total_items', label: 'Items', type: 'number' },
-        { key: 'total_value', label: 'Value', type: 'number', prefix: '$' },
+        { key: 'total_value', label: 'Value', type: 'number', prefix: '₹' },
         { key: 'requested_date', label: 'Lending & Return Dates', type: 'date' },
         { key: 'status', label: 'Status', type: 'status' }
       ]
@@ -260,7 +261,7 @@ const ListView = ({ type = 'products' }) => {
                                  ` (Stock: ${stockQty})`;
               return { 
                 value: product.id, 
-                label: `${product.name} - $${product.unit_price}${stockStatus}`,
+                label: `${product.name} - ₹${product.unit_price}${stockStatus}`,
                 disabled: stockQty === 0 // Disable out of stock items
               };
             }) || [] },
@@ -1512,6 +1513,7 @@ const ListView = ({ type = 'products' }) => {
   // Compact filter change handler
   const handleFiltersChange = (allFilters) => {
     const { searchQuery, dateFrom, dateTo, status, category, customFilters } = allFilters;
+    console.log('🔍 ListView filtering for orders:', { dateFrom, dateTo, searchQuery, status, category });
     
     let filtered = [...data];
     
@@ -1530,6 +1532,7 @@ const ListView = ({ type = 'products' }) => {
     // Apply date range filter
     if (dateFrom || dateTo) {
       const dateField = currentConfig.dateField || 'date_of_purchase';
+      console.log(`📅 Applying date filter for ${type}:`, { dateField, dateFrom, dateTo });
       filtered = filtered.filter(item => {
         const itemDate = item[dateField];
         if (!itemDate) return true;
@@ -1538,10 +1541,13 @@ const ListView = ({ type = 'products' }) => {
         const fromDate = dateFrom ? new Date(dateFrom) : null;
         const toDate = dateTo ? new Date(dateTo) : null;
         
+        console.log(`📅 Checking item date: ${itemDate}, from: ${fromDate}, to: ${toDate}`);
+        
         if (fromDate && date < fromDate) return false;
         if (toDate && date > toDate) return false;
         return true;
       });
+      console.log(`📅 Date filtering result: ${filtered.length} items remaining`);
     }
     
     // Apply status filter
@@ -1680,6 +1686,42 @@ const ListView = ({ type = 'products' }) => {
           return customFilters.department.includes(item.department);
         });
       }
+    }
+
+    // Apply custom filters for orders
+    if (currentConfig.moduleType === 'orders' && customFilters) {
+      console.log('🎯 ListView - Processing orders custom filters:', customFilters);
+      
+      // Value range filters (Min/Max Value)
+      if (customFilters.valueMin || customFilters.valueMax) {
+        console.log('💰 Applying value range filter:', { min: customFilters.valueMin, max: customFilters.valueMax });
+        const beforeCount = filtered.length;
+        filtered = filtered.filter(item => {
+          const value = parseFloat(item.total_value) || 0;
+          const minValue = customFilters.valueMin ? parseFloat(customFilters.valueMin) : 0;
+          const maxValue = customFilters.valueMax ? parseFloat(customFilters.valueMax) : Infinity;
+          const passes = value >= minValue && value <= maxValue;
+          console.log(`💰 Item ${item.order_number}: value=${value}, min=${minValue}, max=${maxValue}, passes=${passes}`);
+          return passes;
+        });
+        console.log(`💰 Value filter result: ${beforeCount} -> ${filtered.length} items`);
+      }
+
+      // Student filter
+      if (customFilters.students && customFilters.students.length > 0) {
+        console.log('👨‍🎓 Applying student filter:', customFilters.students);
+        const beforeCount = filtered.length;
+        filtered = filtered.filter(item => {
+          const passes = customFilters.students.includes(item.student_name);
+          console.log(`👨‍🎓 Item ${item.order_number}: student=${item.student_name}, passes=${passes}`);
+          return passes;
+        });
+        console.log(`👨‍🎓 Student filter result: ${beforeCount} -> ${filtered.length} items`);
+      }
+
+      // Removed Expected Return Date Range filters as requested - use main Lending From/To dates instead
+      // Lending Status filter (remove this as requested - it's redundant with main status filter)
+      // We'll handle this through the main status filter instead
     }
     
     setFilteredData(filtered);
@@ -2148,8 +2190,8 @@ const ListView = ({ type = 'products' }) => {
             flexShrink: 0,  // Prevent shrinking
             ml: 2  // Small left margin
           }}>
-            {/* Bulk Delete Button - only show when items are selected */}
-            {selectedItems.length > 0 && (
+            {/* Bulk Delete Button - only show when items are selected and user is not viewer */}
+            {selectedItems.length > 0 && currentUser?.role !== 'viewer' && (
               <Button
                 variant="outlined"
                 startIcon={<DeleteIcon fontSize="small" />}
@@ -2221,21 +2263,23 @@ const ListView = ({ type = 'products' }) => {
               Refresh
             </Button>
             
-            <Button
-              variant="contained"
-              startIcon={<AddIcon fontSize="small" />}
-              onClick={() => {
-                handleOpenDialog();
-              }}
-              sx={{
-                backgroundColor: '#3B82F6',
-                color: '#FFFFFF',
-                minHeight: '32px',
-                height: '32px',
-                minWidth: '120px',
-                px: 2,
-                py: 0.5,
-                fontSize: '0.75rem',
+            {/* Only show Add button for non-viewer roles */}
+            {currentUser?.role !== 'viewer' && (
+              <Button
+                variant="contained"
+                startIcon={<AddIcon fontSize="small" />}
+                onClick={() => {
+                  handleOpenDialog();
+                }}
+                sx={{
+                  backgroundColor: '#3B82F6',
+                  color: '#FFFFFF',
+                  minHeight: '32px',
+                  height: '32px',
+                  minWidth: '120px',
+                  px: 2,
+                  py: 0.5,
+                  fontSize: '0.75rem',
                 fontWeight: 600,
                 textTransform: 'none',
                 letterSpacing: '0.025em',
@@ -2249,9 +2293,10 @@ const ListView = ({ type = 'products' }) => {
             >
               Add {type.slice(0, -1)}
             </Button>
+            )}
             
-            {/* Category Management Buttons - Only for products */}
-            {type === 'products' && (
+            {/* Category Management Buttons - Only for products and non-viewer roles */}
+            {type === 'products' && currentUser?.role !== 'viewer' && (
               <>
                 <Button
                   variant="contained"
@@ -2420,12 +2465,7 @@ const ListView = ({ type = 'products' }) => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {/* Debug info */}
-              {console.log('Rendering table with data:', data)}
-              {console.log('Data length:', data.length)}
-              
               {filteredData && filteredData.length > 0 ? filteredData.map((item, index) => {
-                console.log(`Rendering row ${index}:`, item);
                 const isSelected = selectedItems.includes(item.id);
                 return (
                   <TableRow
@@ -2485,18 +2525,21 @@ const ListView = ({ type = 'products' }) => {
                           width: '80px'  // Narrower width
                         }}
                       >
-                        <Tooltip title="Edit">
-                          <IconButton
-                            onClick={() => handleOpenDialog(item)}
-                            size="small"
-                            sx={{ color: '#3B82F6', mr: 0.25, p: 0.25 }}  // Reduced padding and margin
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
+                        {/* Edit button - hidden for viewers */}
+                        {currentUser?.role !== 'viewer' && (
+                          <Tooltip title="Edit">
+                            <IconButton
+                              onClick={() => handleOpenDialog(item)}
+                              size="small"
+                              sx={{ color: '#3B82F6', mr: 0.25, p: 0.25 }}  // Reduced padding and margin
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                         
-                        {/* Status Update Button - only for orders */}
-                        {type === 'orders' && (
+                        {/* Status Update Button - only for orders and non-viewers */}
+                        {type === 'orders' && currentUser?.role !== 'viewer' && (
                           <Tooltip title="Update Status">
                             <IconButton
                               onClick={(e) => handleStatusMenuOpen(e, item)}

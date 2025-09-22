@@ -55,13 +55,11 @@ import LendingManagement from './pages/LendingManagement';
 import LenderManagement from './pages/LenderManagement';
 import Dashboard from './pages/Dashboard';
 import InstrumentCluster from './components/InstrumentCluster';
-import PremiumAnalyticsDashboard from './pages/PremiumAnalyticsDashboard';
 import ListView from './components/ListView';
 import Students from './components/Students';
 import Orders from './components/Orders';
 import InvoiceManagement from './components/InvoiceManagement';
 import InvoiceDashboard from './components/InvoiceDashboard';
-import SettingsManagement from './components/SettingsManagement';
 import LoginPage from './components/MinimalLoginPage';
 import UserManagement from './components/UserManagement';
 import NotificationSystem from './components/NotificationSystem';
@@ -335,14 +333,13 @@ function App() {
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <DashboardIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
-    { id: 'products', label: 'Products Management', icon: <InventoryIcon />, roles: ['main_admin', 'sub_admin'] },
-    { id: 'students', label: 'Student Management', icon: <PeopleIcon />, roles: ['main_admin', 'sub_admin'] },
-    { id: 'lenders', label: 'Staff Management', icon: <SupervisorAccountIcon />, roles: ['main_admin', 'sub_admin'] },
-    { id: 'orders', label: 'Lending Management', icon: <StoreIcon />, roles: ['main_admin', 'sub_admin'] },
-    { id: 'invoicing', label: 'Invoicing & Billing', icon: <ReceiptIcon />, roles: ['main_admin', 'sub_admin'] },
+    { id: 'products', label: 'Products Management', icon: <InventoryIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
+    { id: 'students', label: 'Student Management', icon: <PeopleIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
+    { id: 'lenders', label: 'Staff Management', icon: <SupervisorAccountIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
+    { id: 'orders', label: 'Lending Management', icon: <StoreIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
+    { id: 'invoicing', label: 'Invoicing & Billing', icon: <ReceiptIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
     { id: 'reports', label: 'Reports & Analytics', icon: <BarChartIcon />, roles: ['main_admin', 'sub_admin', 'viewer'] },
     { id: 'users', label: 'User Management', icon: <ManageAccountsIcon />, roles: ['main_admin'] },
-    { id: 'settings', label: 'System Settings', icon: <SettingsIcon />, roles: ['main_admin'] },
   ];
 
   // Filter menu items based on user role
@@ -367,25 +364,23 @@ function App() {
     const getContent = () => {
       switch (selectedModule) {
         case 'orders':
-          return <ListView type="orders" />;
+          return <ListView type="orders" currentUser={currentUser} />;
         case 'dashboard':
           return <Dashboard />;
         case 'products':
-          return <ListView type="products" />;
+          return <ListView type="products" currentUser={currentUser} />;
         case 'students':
-          return <ListView type="students" />;
+          return <ListView type="students" currentUser={currentUser} />;
         case 'lenders':
-          return <LenderManagement />;
+          return <LenderManagement currentUser={currentUser} />;
         case 'invoicing':
-          return <InvoiceManagement />;
+          return <InvoiceManagement currentUser={currentUser} />;
         case 'invoice-dashboard':
           return <InvoiceDashboard />;
         case 'reports':
           return <InstrumentCluster />;
         case 'users': 
           return <UserManagement />;
-        case 'settings':
-          return <SettingsManagement />;
         default:
           return (
             <Box sx={{ p: 3 }}>

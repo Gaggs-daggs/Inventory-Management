@@ -15,7 +15,7 @@ import CompactFilters from '../components/CompactFilters';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
-const LenderManagement = () => {
+const LenderManagement = ({ currentUser }) => {
   const [lenders, setLenders] = useState([]);
   const [filteredLenders, setFilteredLenders] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -737,8 +737,8 @@ const LenderManagement = () => {
             flexShrink: 0,
             ml: 2
           }}>
-            {/* Bulk Delete Button */}
-            {selectedLenders.length > 0 && (
+            {/* Bulk Delete Button - only show when items are selected and user is not viewer or sub_admin */}
+            {selectedLenders.length > 0 && currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
               <Button
                 variant="outlined"
                 startIcon={<DeleteSweep fontSize="small" />}
@@ -769,64 +769,68 @@ const LenderManagement = () => {
               </Button>
             )}
             
-            {/* Manage Designations Button */}
-            <Button
-              variant="outlined"
-              startIcon={<Badge fontSize="small" />}
-              onClick={() => setIsDesignationDialogOpen(true)}
-              sx={{
-                minHeight: '32px',
-                height: '32px',
-                minWidth: '100px',
-                px: 2,
-                py: 0.75,
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                textTransform: 'none',
-                letterSpacing: '0.025em',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                userSelect: 'none',
-                whiteSpace: 'nowrap',
-                border: '1px solid rgba(25, 118, 210, 0.3)',
-                color: '#1976d2',
-                '&:hover': {
-                  border: '1px solid rgba(25, 118, 210, 0.6)',
-                  backgroundColor: 'rgba(25, 118, 210, 0.08)'
-                }
-              }}
-            >
-              Designations
-            </Button>
+            {/* Manage Designations Button - hidden for viewers and sub_admin */}
+            {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+              <Button
+                variant="outlined"
+                startIcon={<Badge fontSize="small" />}
+                onClick={() => setIsDesignationDialogOpen(true)}
+                sx={{
+                  minHeight: '32px',
+                  height: '32px',
+                  minWidth: '100px',
+                  px: 2,
+                  py: 0.75,
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  textTransform: 'none',
+                  letterSpacing: '0.025em',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  whiteSpace: 'nowrap',
+                  border: '1px solid rgba(25, 118, 210, 0.3)',
+                  color: '#1976d2',
+                  '&:hover': {
+                    border: '1px solid rgba(25, 118, 210, 0.6)',
+                    backgroundColor: 'rgba(25, 118, 210, 0.08)'
+                  }
+                }}
+              >
+                Designations
+              </Button>
+            )}
             
-            {/* Add Staff Button */}
-            <Button
-              variant="contained"
-              startIcon={<Add fontSize="small" />}
-              onClick={() => setIsAddDialogOpen(true)}
-              sx={{
-                minHeight: '32px',
-                height: '32px',
-                minWidth: '100px',
-                px: 3,
-                py: 0.75,
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                textTransform: 'none',
-                letterSpacing: '0.025em',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                userSelect: 'none',
-                whiteSpace: 'nowrap',
-                backgroundColor: '#1976d2',
-                color: '#ffffff',
-                '&:hover': {
-                  backgroundColor: '#1565c0'
-                }
-              }}
-            >
-              Add Staff
-            </Button>
+            {/* Add Staff Button - hidden for viewers and sub_admin */}
+            {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+              <Button
+                variant="contained"
+                startIcon={<Add fontSize="small" />}
+                onClick={() => setIsAddDialogOpen(true)}
+                sx={{
+                  minHeight: '32px',
+                  height: '32px',
+                  minWidth: '100px',
+                  px: 3,
+                  py: 0.75,
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  textTransform: 'none',
+                  letterSpacing: '0.025em',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  whiteSpace: 'nowrap',
+                  backgroundColor: '#1976d2',
+                  color: '#ffffff',
+                  '&:hover': {
+                    backgroundColor: '#1565c0'
+                  }
+                }}
+              >
+                Add Staff
+              </Button>
+            )}
           </Box>
         </Box>
 
@@ -859,12 +863,15 @@ const LenderManagement = () => {
               <TableHead>
                 <TableRow>
                   <TableCell padding="checkbox" sx={{ py: 0.25, px: 0.25 }}>
-                    <Checkbox
-                      checked={selectAll}
-                      onChange={handleSelectAll}
-                      indeterminate={selectedLenders.length > 0 && selectedLenders.length < filteredLenders.length}
-                      size="small"
-                    />
+                    {/* Select all checkbox - hidden for viewers and sub_admin */}
+                    {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+                      <Checkbox
+                        checked={selectAll}
+                        onChange={handleSelectAll}
+                        indeterminate={selectedLenders.length > 0 && selectedLenders.length < filteredLenders.length}
+                        size="small"
+                      />
+                    )}
                   </TableCell>
                   <TableCell sx={{ py: 0.25, px: 0.5, fontSize: '0.7rem', fontWeight: 700 }}><strong>Staff Info</strong></TableCell>
                   <TableCell sx={{ py: 0.25, px: 0.5, fontSize: '0.7rem', fontWeight: 700 }}><strong>Contact</strong></TableCell>
@@ -888,11 +895,14 @@ const LenderManagement = () => {
                   filteredLenders.map((lender) => (
                     <TableRow key={lender.id} hover selected={selectedLenders.includes(lender.id)}>
                       <TableCell padding="checkbox" sx={{ py: 0.1, px: 0.25 }}>
-                        <Checkbox
-                          checked={selectedLenders.includes(lender.id)}
-                          onChange={() => handleSelectLender(lender.id)}
-                          size="small"
-                        />
+                        {/* Individual checkbox - hidden for viewers and sub_admin */}
+                        {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+                          <Checkbox
+                            checked={selectedLenders.includes(lender.id)}
+                            onChange={() => handleSelectLender(lender.id)}
+                            size="small"
+                          />
+                        )}
                       </TableCell>
                       
                       <TableCell sx={{ py: 0.1, px: 0.5 }}>  {/* Compact padding */}
@@ -953,12 +963,17 @@ const LenderManagement = () => {
                       
                       <TableCell sx={{ py: 0.1, px: 0.25 }}>
                         <Box sx={{ display: 'flex', gap: 0.25 }}>
-                          <Tooltip title="Edit">
-                            <IconButton size="small" onClick={() => openEditDialog(lender)} sx={{ p: 0.25 }}>
-                              <Edit sx={{ fontSize: '0.875rem', color: 'action.active' }} />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Deactivate">
+                          {/* Edit button - hidden for viewers and sub_admin */}
+                          {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+                            <Tooltip title="Edit">
+                              <IconButton size="small" onClick={() => openEditDialog(lender)} sx={{ p: 0.25 }}>
+                                <Edit sx={{ fontSize: '0.875rem', color: 'action.active' }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          {/* Delete button - hidden for viewers and sub_admin */}
+                          {currentUser?.role !== 'viewer' && currentUser?.role !== 'sub_admin' && (
+                            <Tooltip title="Deactivate">
                             <IconButton 
                               size="small" 
                               onClick={() => openDeleteDialog(lender)}
@@ -974,6 +989,7 @@ const LenderManagement = () => {
                               <Delete sx={{ fontSize: '0.875rem' }} />
                             </IconButton>
                           </Tooltip>
+                          )}
                         </Box>
                       </TableCell>
                     </TableRow>

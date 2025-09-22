@@ -268,6 +268,31 @@ const BulkInvoiceUploadDialog = ({ open, onClose, onSuccess }) => {
           if (item.confidence) formData.append('ocr_confidence', item.confidence);
           if (item.rawText) formData.append('ocr_text', item.rawText);
           
+          // Add date information if extracted
+          if (item.data.due_date) {
+            formData.append('due_date', item.data.due_date);
+            formData.append('expected_return_date', item.data.due_date);  // Use due_date as expected return date
+            console.log(`📅 Bulk OCR: Adding due_date for ${item.fileName}: "${item.data.due_date}"`);
+          }
+          
+          // Add component data if extracted (check both items and components)
+          const componentData = item.data.components || item.data.items || [];
+          console.log(`🔍 Debug: item.data.components:`, item.data.components);
+          console.log(`🔍 Debug: item.data.items:`, item.data.items);
+          console.log(`🔍 Debug: final componentData:`, componentData);
+          
+          if (componentData.length > 0) {
+            formData.append('components', JSON.stringify(componentData));
+            // Calculate total value from components
+            const totalValue = componentData.reduce((sum, comp) => {
+              return sum + (comp.total_value || (comp.quantity * comp.unit_value) || 0);
+            }, 0);
+            formData.append('total_value', totalValue);
+            console.log(`💰 Bulk OCR: Adding ${componentData.length} components with total value ₹${totalValue.toFixed(2)}`);
+          } else {
+            console.log(`⚠️ No component data found for ${item.fileName}`);
+          }
+          
           // Add the original image file
           if (item.file) {
             formData.append('file', item.file, item.fileName);

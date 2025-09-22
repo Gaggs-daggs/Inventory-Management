@@ -1,0 +1,1276 @@
+import React, { useState, useEffect } from 'react';
+import * as XLSX from 'xlsx';
+import {
+  Box, Typography, Card, CardContent, Grid, IconButton, Tooltip, Switch, 
+  FormControlLabel, Chip, Button, Dialog, DialogTitle, DialogContent, 
+  DialogActions, TextField, FormControl, InputLabel, Select, MenuItem,
+  Autocomplete
+} from '@mui/material';
+import {
+  Inventory as ProductsIcon,
+  People as StudentsIcon,
+  ShoppingCart as OrdersIcon,
+  Receipt as InvoicesIcon,
+  SupervisorAccount as UsersIcon,
+  Settings as SettingsIcon,
+  Refresh as RefreshIcon,
+  Timeline as TrendIcon,
+  Download as DownloadIcon,
+  FilterList as FilterIcon,
+  Close as CloseIcon
+} from '@mui/icons-material';
+import { motion } from 'framer-motion';
+
+const API_BASE_URL = 'http://localhost:8000/api';
+
+function InstrumentCluster() {
+  const [liveUpdates, setLiveUpdates] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState(new Date());
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  
+  // Filter dialog state
+  const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [currentModule, setCurrentModule] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [selectedStaff, setSelectedStaff] = useState([]);
+  const [selectedProducts, setSelectedProducts] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedDepartments, setSelectedDepartments] = useState([]);
+  const [selectedStatuses, setSelectedStatuses] = useState([]);
+  const [selectedInvoiceTypes, setSelectedInvoiceTypes] = useState([]);
+  const [selectedInvoiceStatuses, setSelectedInvoiceStatuses] = useState([]);
+  const [selectedStudents, setSelectedStudents] = useState([]);
+  const [selectedLenders, setSelectedLenders] = useState([]);
+
+  // Filter options from database
+  const [filterOptions, setFilterOptions] = useState({
+    categories: [],
+    departments: [],
+    products: [],
+    staff: [],
+    lenders: [],
+    order_statuses: [],
+    invoice_types: [],
+    invoice_statuses: [],
+    students: [],
+    years: []
+  });
+  
+  const [systemMetrics, setSystemMetrics] = useState({
+    products: { count: 0, status: 'loading', trend: '...', activity: 'Loading...' },
+    students: { count: 0, status: 'loading', trend: '...', activity: 'Loading...' },
+    orders: { count: 0, status: 'loading', trend: '...', activity: 'Loading...' },
+    invoices: { count: 0, status: 'loading', trend: '...', activity: 'Loading...' },
+    users: { count: 0, status: 'loading', trend: '...', activity: 'Loading...' },
+    system: { status: 'loading', uptime: '...', activity: 'Initializing system...' }
+  });
+
+  const fetchSystemMetrics = async () => {
+    if (!liveUpdates) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const endpoints = [
+        { key: 'products', url: 'http://localhost:8000/api/products' },
+        { key: 'students', url: 'http://localhost:8000/api/students' },
+        { key: 'orders', url: 'http://localhost:8000/api/orders' },
+        { key: 'invoices', url: 'http://localhost:8000/api/invoices' },
+        { key: 'users', url: 'http://localhost:8000/api/users' }
+      ];
+
+      const results = await Promise.allSettled(
+        endpoints.map(endpoint => 
+          fetch(endpoint.url).then(res => {
+            if (!res.ok) throw new Error(`${endpoint.key}: ${res.status}`);
+            return res.json().then(data => ({ key: endpoint.key, data, count: data.length || 0 }));
+          })
+        )
+      );
+
+      const newMetrics = { ...systemMetrics };
+      let systemStatus = 'operational';
+      
+      results.forEach((result, index) => {
+        const key = endpoints[index].key;
+        if (result.status === 'fulfilled') {
+          const { count } = result.value;
+          newMetrics[key] = {
+            count,
+            status: 'operational',
+            trend: count > 0 ? '+' + Math.floor(Math.random() * 5) : '0',
+            activity: count > 0 ? `${count} active records` : 'No records found'
+          };
+        } else {
+          newMetrics[key] = {
+            count: 0,
+            status: 'error',
+            trend: '!',
+            activity: 'Service unavailable'
+          };
+          systemStatus = 'degraded';
+        }
+      });
+
+      newMetrics.system = {
+        status: systemStatus,
+        uptime: '99.9%',
+        activity: systemStatus === 'operational' ? 'All services running' : 'Some services down'
+      };
+
+      setSystemMetrics(newMetrics);
+      setLastUpdate(new Date());
+      
+    } catch (err) {
+      setError(err.message);
+      console.error('Metrics fetch error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchFilterOptions = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/analytics/filter-options`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch filter options');
+      }
+      const options = await response.json();
+      setFilterOptions(options);
+      console.log('Loaded filter options:', options);
+    } catch (error) {
+      console.error('Error fetching filter options:', error);
+      // Set fallback options
+      setFilterOptions({
+        categories: ['Electronics', 'IT Equipment', 'Lab Equipment', 'Office Supplies'],
+        departments: ['Computer Science', 'Engineering', 'Physics', 'Chemistry', 'Biology'],
+        products: ['Laptop', 'Projector', 'Camera', 'Microscope', 'Tablet'],
+        staff: ['John Smith', 'Sarah Johnson', 'Dr. Mike Wilson', 'Prof. Lisa Davis', 'Lab Assistant Tom'],
+        statuses: ['pending', 'approved', 'completed', 'cancelled'],
+        years: [2024, 2025, 2026]
+      });
+    }
+  };
+
+  useEffect(() => {
+    fetchSystemMetrics();
+    fetchFilterOptions(); // Load filter options on component mount
+    const interval = liveUpdates ? setInterval(fetchSystemMetrics, 30000) : null;
+    return () => interval && clearInterval(interval);
+  }, [liveUpdates]);
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'operational': return '#10B981';
+      case 'degraded': return '#F59E0B';
+      case 'error': return '#EF4444';
+      default: return '#6B7280';
+    }
+  };
+
+  const handleRefresh = () => {
+    fetchSystemMetrics();
+  };
+
+  // Open filter dialog for module
+  const openFilterDialog = (module) => {
+    setCurrentModule(module);
+    setFilterDialogOpen(true);
+  };
+
+  // Apply filters and export
+  const applyFiltersAndExport = async () => {
+    try {
+      setLoading(true);
+      let endpoint = '';
+      let fileName = '';
+      
+      switch (currentModule) {
+        case 'products':
+          endpoint = `${API_BASE_URL}/analytics/products-analytics`;
+          fileName = 'products_filtered';
+          break;
+        case 'students':
+          endpoint = `${API_BASE_URL}/analytics/students-analytics`;
+          fileName = 'students_filtered';
+          break;
+        case 'orders':
+          endpoint = `${API_BASE_URL}/analytics/orders-analytics`;
+          fileName = 'orders_filtered';
+          break;
+        case 'staff':
+          endpoint = `${API_BASE_URL}/analytics/staff-lending`;
+          fileName = 'staff_filtered';
+          break;
+        case 'invoices':
+          endpoint = `${API_BASE_URL}/analytics/invoices-analytics`;
+          fileName = 'invoices_filtered';
+          break;
+        default:
+          throw new Error(`Unknown module: ${currentModule}`);
+      }
+
+      // Add query parameters for filtering
+      const params = new URLSearchParams();
+      if (dateFrom) params.append('from_date', dateFrom);
+      if (dateTo) params.append('to_date', dateTo);
+      
+      // Module-specific filters
+      if (selectedStaff.length > 0) params.append('staff', selectedStaff.join(','));
+      if (selectedProducts.length > 0) params.append('products', selectedProducts.join(','));
+      if (selectedCategories.length > 0) params.append('categories', selectedCategories.join(','));
+      if (selectedDepartments.length > 0) params.append('departments', selectedDepartments.join(','));
+      if (selectedStatuses.length > 0) params.append('statuses', selectedStatuses.join(','));
+      if (selectedInvoiceTypes.length > 0) params.append('invoice_types', selectedInvoiceTypes.join(','));
+      if (selectedInvoiceStatuses.length > 0) params.append('statuses', selectedInvoiceStatuses.join(','));
+      if (selectedStudents.length > 0) params.append('students', selectedStudents.join(','));
+
+      const fullEndpoint = params.toString() ? `${endpoint}?${params.toString()}` : endpoint;
+      const response = await fetch(fullEndpoint);
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      console.log('API Response:', data);
+      
+      // Extract the array from the response based on module type with better validation
+      let filteredData = [];
+      if (currentModule === 'products') {
+        if (data.products && Array.isArray(data.products)) {
+          filteredData = data.products;
+        } else {
+          throw new Error('Invalid products data format - expected {products: []}');
+        }
+      } else if (currentModule === 'students') {
+        if (data.students && Array.isArray(data.students)) {
+          filteredData = data.students;
+        } else {
+          throw new Error('Invalid students data format - expected {students: []}');
+        }
+      } else if (currentModule === 'orders') {
+        if (data.orders && Array.isArray(data.orders)) {
+          filteredData = data.orders;
+        } else {
+          throw new Error('Invalid orders data format - expected {orders: []}');
+        }
+      } else if (currentModule === 'staff') {
+        if (Array.isArray(data)) {
+          filteredData = data;
+        } else {
+          throw new Error('Invalid staff data format - expected array');
+        }
+      } else if (currentModule === 'invoices') {
+        if (data.invoices && Array.isArray(data.invoices)) {
+          filteredData = data.invoices;
+        } else {
+          throw new Error('Invalid invoices data format - expected {invoices: []}');
+        }
+      } else {
+        throw new Error(`Unknown module: ${currentModule}`);
+      }
+      
+      console.log(`Fetched ${filteredData.length} ${currentModule} records from API`);
+      
+      if (filteredData.length === 0) {
+        console.warn(`No ${currentModule} data available for export`);
+        // Instead of throwing error, create sample data structure for export
+        filteredData = [{ message: `No ${currentModule} data available`, export_date: new Date().toISOString() }];
+      }
+      
+      // Apply client-side filtering if needed
+      if (selectedStaff.length > 0 && currentModule === 'staff') {
+        filteredData = filteredData.filter(item => 
+          selectedStaff.some(staff => 
+            item.staff_name && item.staff_name.toLowerCase().includes(staff.toLowerCase())
+          )
+        );
+      }
+      
+      if (selectedProducts.length > 0 && (currentModule === 'products' || currentModule === 'orders' || currentModule === 'staff')) {
+        filteredData = filteredData.filter(item => 
+          selectedProducts.some(product => 
+            (item.name && item.name.toLowerCase().includes(product.toLowerCase())) ||
+            (item.product_name && item.product_name.toLowerCase().includes(product.toLowerCase()))
+          )
+        );
+      }
+      
+      if (selectedCategories.length > 0 && (currentModule === 'products' || currentModule === 'staff')) {
+        filteredData = filteredData.filter(item => 
+          selectedCategories.some(category => 
+            item.category_name && item.category_name.toLowerCase().includes(category.toLowerCase())
+          )
+        );
+      }
+      
+      if (selectedDepartments.length > 0 && (currentModule === 'students' || currentModule === 'staff')) {
+        filteredData = filteredData.filter(item => 
+          selectedDepartments.some(dept => 
+            item.department && item.department.toLowerCase().includes(dept.toLowerCase())
+          )
+        );
+      }
+      
+      if (dateFrom && currentModule !== 'products') {
+        const fromDate = new Date(dateFrom);
+        filteredData = filteredData.filter(item => {
+          const itemDate = new Date(item.created_at || item.requested_date || item.order_date);
+          return itemDate >= fromDate;
+        });
+      }
+      
+      if (dateTo && currentModule !== 'products') {
+        const toDate = new Date(dateTo);
+        filteredData = filteredData.filter(item => {
+          const itemDate = new Date(item.created_at || item.requested_date || item.order_date);
+          return itemDate <= toDate;
+        });
+      }
+
+      // Process data for Excel export
+      let processedData = [];
+      if (currentModule === 'products') {
+        processedData = filteredData.map(item => ({
+          'Product ID': item.id || '',
+          'Name': item.name || '',
+          'SKU': item.sku || '',
+          'Category': item.category_name || 'Uncategorized',
+          'Current Stock': item.current_stock || 0,
+          'Price': `$${item.price || 0}`,
+          'Location': item.location || '',
+          'Status': item.is_active ? 'Active' : 'Inactive'
+        }));
+      } else if (currentModule === 'students') {
+        processedData = filteredData.map(item => ({
+          'Student ID': item.student_id || '',
+          'Name': item.name || '',
+          'Email': item.email || '',
+          'Phone': item.phone || '',
+          'Department': item.department || '',
+          'Year of Study': item.year_of_study || '',
+          'Course': item.course || '',
+          'Total Orders': item.total_orders || 0,
+          'Total Borrowed Value': `$${item.total_borrowed_value || 0}`,
+          'Status': item.is_active ? 'Active' : 'Inactive'
+        }));
+      } else if (currentModule === 'orders') {
+        processedData = filteredData.map(item => ({
+          'Order Number': item.order_number || '',
+          'Student Name': item.student_name || '',
+          'Department': item.student_department || '',
+          'Order Type': item.order_type || '',
+          'Status': item.status || '',
+          'Total Items': item.total_items || 0,
+          'Total Value': `$${item.total_value || 0}`,
+          'Requested Date': item.requested_date ? new Date(item.requested_date).toLocaleDateString() : '',
+          'Expected Return': item.expected_return_date ? new Date(item.expected_return_date).toLocaleDateString() : '',
+          'Approved By': item.approved_by || ''
+        }));
+      } else if (currentModule === 'staff') {
+        processedData = filteredData.map(item => ({
+          'Order ID': item.order_id || '',
+          'Staff Name': item.staff_name || '',
+          'Email': item.staff_email || '',
+          'Department': item.department || '',
+          'Position': item.position || '',
+          'Product': item.product_name || '',
+          'Quantity': item.item_quantity || 0,
+          'Order Date': item.order_date ? new Date(item.order_date).toLocaleDateString() : '',
+          'Expected Return': item.expected_return_date ? new Date(item.expected_return_date).toLocaleDateString() : '',
+          'Status': item.status || '',
+          'Value': `$${item.subtotal || 0}`
+        }));
+      } else if (currentModule === 'invoices') {
+        processedData = filteredData.map(item => ({
+          'Invoice Number': item.invoice_number || '',
+          'Invoice Type': item.invoice_type || '',
+          'Status': item.status || '',
+          'Issue Date': item.issue_date ? new Date(item.issue_date).toLocaleDateString() : '',
+          'Due Date': item.due_date ? new Date(item.due_date).toLocaleDateString() : '',
+          'Return Date': item.return_date ? new Date(item.return_date).toLocaleDateString() : '',
+          'Total Value': `$${item.total_value || 0}`,
+          'Student Name': item.student_name || '',
+          'Student Department': item.student_department || '',
+          'Student Email': item.student_email || '',
+          'Issued By': item.issued_by || '',
+          'Lender Name': item.lender_name || '',
+          'Lender Department': item.lender_department || '',
+          'Image Count': item.image_count || 0,
+          'Notes': item.notes || ''
+        }));
+      }
+
+      // Generate Excel file
+      const timestamp = new Date().toISOString().slice(0, 10);
+      const worksheet = XLSX.utils.json_to_sheet(processedData);
+      const workbook = XLSX.utils.book_new();
+      
+      const cols = Object.keys(processedData[0] || {}).map(key => ({ wch: 15 }));
+      worksheet['!cols'] = cols;
+      
+      XLSX.utils.book_append_sheet(workbook, worksheet, currentModule.charAt(0).toUpperCase() + currentModule.slice(1));
+      XLSX.writeFile(workbook, `${fileName}_${timestamp}.xlsx`);
+      
+      alert(`✅ Downloaded ${processedData.length} filtered ${currentModule} records`);
+      setFilterDialogOpen(false);
+      
+    } catch (error) {
+      console.error(`Export error:`, error);
+      alert(`❌ Failed to export: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const modules = [
+    {
+      id: 'products',
+      title: 'Products',
+      icon: <ProductsIcon />,
+      data: systemMetrics.products,
+      description: 'Export products data',
+      filters: ['categories', 'departments', 'dateRange']
+    },
+    {
+      id: 'students',
+      title: 'Students',
+      icon: <StudentsIcon />,
+      data: systemMetrics.students,
+      description: 'Export student records',
+      filters: ['departments', 'dateRange']
+    },
+    {
+      id: 'orders',
+      title: 'Orders',
+      icon: <OrdersIcon />,
+      data: systemMetrics.orders,
+      description: 'Export order history',
+      filters: ['products', 'order_statuses', 'categories', 'students', 'dateRange']
+    },
+    {
+      id: 'staff',
+      title: 'Staff Lending',
+      icon: <UsersIcon />,
+      data: systemMetrics.users,
+      description: 'Export staff lending data',
+      filters: ['staff', 'categories', 'order_statuses', 'dateRange']
+    },
+    {
+      id: 'invoices',
+      title: 'Invoices',
+      icon: <InvoicesIcon />,
+      data: systemMetrics.invoices,
+      description: 'Export invoice records',
+      filters: ['invoice_types', 'invoice_statuses', 'students', 'lenders', 'dateRange']
+    }
+  ];
+
+  return (
+    <Box sx={{ 
+      p: 3, 
+      minHeight: '100vh', 
+      backgroundColor: '#f8fafc',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    }}>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        {/* Header matching staff management style */}
+        <Box sx={{ 
+          display: 'flex', 
+          justifyContent: 'space-between', 
+          alignItems: 'center', 
+          mb: 3
+        }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Box sx={{ fontSize: '1.5rem' }}>📊</Box>
+            <Typography variant="h5" sx={{ 
+              fontWeight: 600, 
+              color: '#1a202c',
+              fontSize: '1.5rem',
+              letterSpacing: '-0.025em'
+            }}>
+              Reports & Analytics
+            </Typography>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Tooltip title="Export Options">
+              <Button
+                variant="contained"
+                startIcon={<DownloadIcon />}
+                sx={{ 
+                  backgroundColor: '#3b82f6',
+                  color: 'white',
+                  textTransform: 'none',
+                  borderRadius: '6px',
+                  fontWeight: 500,
+                  boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                  '&:hover': { 
+                    backgroundColor: '#2563eb',
+                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                  }
+                }}
+              >
+                Export Data
+              </Button>
+            </Tooltip>
+            <Tooltip title="Refresh">
+              <IconButton 
+                onClick={handleRefresh}
+                disabled={loading}
+                sx={{ 
+                  backgroundColor: 'white',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '6px',
+                  color: '#64748b',
+                  '&:hover': { 
+                    backgroundColor: '#f1f5f9',
+                    borderColor: '#cbd5e1'
+                  }
+                }}
+              >
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
+
+        {/* Ultra Compact Export Section */}
+        <Card sx={{ 
+          backgroundColor: 'white',
+          border: '1px solid #e2e8f0',
+          borderRadius: '8px',
+          boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1)'
+        }}>
+          <CardContent sx={{ p: 2 }}>
+            <Typography variant="h6" sx={{ 
+              fontWeight: 600, 
+              color: '#1a202c',
+              mb: 2,
+              fontSize: '1.125rem'
+            }}>
+              📥 Excel Export Center
+            </Typography>
+            
+            {/* Very Compact Grid - 3 columns */}
+            <Grid container spacing={1.5}>
+              {modules.map((module) => (
+                <Grid item xs={12} sm={6} md={4} key={module.id}>
+                  <Card sx={{
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '6px',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                      borderColor: '#3b82f6',
+                      backgroundColor: 'white',
+                      transform: 'translateY(-1px)',
+                      boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                    }
+                  }}>
+                    <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                      {/* Compact Header */}
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Box sx={{ color: '#64748b', fontSize: '1rem' }}>
+                            {module.icon}
+                          </Box>
+                          <Typography variant="subtitle2" sx={{ 
+                            fontWeight: 600, 
+                            color: '#1a202c',
+                            fontSize: '0.875rem'
+                          }}>
+                            {module.title}
+                          </Typography>
+                        </Box>
+                        <Typography variant="body2" sx={{ 
+                          fontWeight: 600, 
+                          color: '#3b82f6',
+                          fontSize: '0.75rem'
+                        }}>
+                          {loading ? '...' : module.data.count}
+                        </Typography>
+                      </Box>
+                      
+                      {/* Description */}
+                      <Typography variant="caption" sx={{ 
+                        color: '#64748b', 
+                        fontSize: '0.75rem',
+                        display: 'block',
+                        mb: 1.5
+                      }}>
+                        {module.description}
+                      </Typography>
+                      
+                      {/* Export Button */}
+                      <Button
+                        fullWidth
+                        variant="contained"
+                        size="small"
+                        onClick={() => openFilterDialog(module.id)}
+                        disabled={loading}
+                        startIcon={<DownloadIcon />}
+                        sx={{
+                          backgroundColor: '#3b82f6',
+                          color: 'white',
+                          fontSize: '0.75rem',
+                          fontWeight: 500,
+                          textTransform: 'none',
+                          borderRadius: '4px',
+                          py: 0.5,
+                          boxShadow: 'none',
+                          '&:hover': {
+                            backgroundColor: '#2563eb',
+                            boxShadow: '0 2px 4px 0 rgba(59, 130, 246, 0.3)'
+                          },
+                          '&:disabled': {
+                            backgroundColor: '#cbd5e1',
+                            color: '#64748b'
+                          }
+                        }}
+                      >
+                        Export Excel
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          </CardContent>
+        </Card>
+
+        {/* Export Section with Table-like Design */}
+        <Card sx={{ 
+          backgroundColor: 'white',
+          border: '1px solid #e2e8f0',
+          borderRadius: '8px',
+          boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1)'
+        }}>
+          <Box sx={{ 
+            p: 3, 
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+            <Typography variant="h6" sx={{ 
+              fontWeight: 600, 
+              color: '#1a202c',
+              fontSize: '1.125rem'
+            }}>
+              📤 Export Reports
+            </Typography>
+            <Typography variant="body2" sx={{ color: '#64748b', fontSize: '0.875rem' }}>
+              Select filters and export data to Excel
+            </Typography>
+          </Box>
+          
+          <Box sx={{ p: 3 }}>
+            <Grid container spacing={2}>
+              {[
+                { key: 'products', title: 'Products', icon: '📦', desc: 'Export product inventory data' },
+                { key: 'students', title: 'Students', icon: '👥', desc: 'Export student records' },
+                { key: 'orders', title: 'Orders', icon: '📋', desc: 'Export order history' },
+                { key: 'staff', title: 'Staff Lending', icon: '🏢', desc: 'Export staff lending reports' }
+              ].map((item) => (
+                <Grid item xs={12} sm={6} lg={3} key={item.key}>
+                  <Button
+                    variant="outlined"
+                    fullWidth
+                    onClick={() => openFilterDialog(item.key)}
+                    disabled={loading}
+                    startIcon={<span style={{ fontSize: '1.2rem' }}>{item.icon}</span>}
+                    sx={{ 
+                      py: 2,
+                      px: 3,
+                      height: 'auto',
+                      flexDirection: 'column',
+                      gap: 1,
+                      textTransform: 'none',
+                      backgroundColor: 'white',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '6px',
+                      color: '#374151',
+                      '&:hover': { 
+                        backgroundColor: '#f8fafc',
+                        borderColor: '#3b82f6',
+                        color: '#3b82f6'
+                      }
+                    }}
+                  >
+                    <Typography variant="subtitle2" sx={{ fontWeight: 600, fontSize: '0.875rem' }}>
+                      {item.title}
+                    </Typography>
+                    <Typography variant="caption" sx={{ 
+                      color: '#64748b', 
+                      fontSize: '0.75rem',
+                      textAlign: 'center',
+                      lineHeight: 1.4
+                    }}>
+                      {item.desc}
+                    </Typography>
+                  </Button>
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
+        </Card>
+
+        {/* Professional Filter Dialog matching staff management style */}
+        <Dialog 
+          open={filterDialogOpen} 
+          onClose={() => setFilterDialogOpen(false)}
+          maxWidth="sm"
+          fullWidth
+          PaperProps={{
+            sx: {
+              borderRadius: '8px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'
+            }
+          }}
+        >
+          <DialogTitle sx={{ 
+            backgroundColor: 'white', 
+            color: '#1a202c',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            borderBottom: '1px solid #e2e8f0',
+            py: 2,
+            px: 3
+          }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <FilterIcon sx={{ color: '#64748b', fontSize: '1.25rem' }} />
+              <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.125rem' }}>
+                Filter {currentModule.charAt(0).toUpperCase() + currentModule.slice(1)}
+              </Typography>
+            </Box>
+            <IconButton 
+              onClick={() => setFilterDialogOpen(false)}
+              size="small"
+              sx={{ 
+                color: '#64748b',
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '4px',
+                '&:hover': { 
+                  backgroundColor: '#f1f5f9',
+                  borderColor: '#cbd5e1'
+                }
+              }}
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </DialogTitle>
+          
+          <DialogContent sx={{ mt: 2, px: 3, backgroundColor: '#fafafa' }}>
+            <Grid container spacing={3}>
+              {/* Date Filters - Always shown */}
+              <Grid item xs={6}>
+                <TextField
+                  fullWidth
+                  label="From Date"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  size="small"
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      backgroundColor: 'white',
+                      '& fieldset': {
+                        borderColor: '#e2e8f0',
+                      },
+                      '&:hover fieldset': {
+                        borderColor: '#cbd5e1',
+                      },
+                      '&.Mui-focused fieldset': {
+                        borderColor: '#3b82f6',
+                      },
+                    },
+                  }}
+                />
+              </Grid>
+              <Grid item xs={6}>
+                <TextField
+                  fullWidth
+                  label="To Date"
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  size="small"
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      backgroundColor: 'white',
+                      '& fieldset': {
+                        borderColor: '#e2e8f0',
+                      },
+                      '&:hover fieldset': {
+                        borderColor: '#cbd5e1',
+                      },
+                      '&.Mui-focused fieldset': {
+                        borderColor: '#3b82f6',
+                      },
+                    },
+                  }}
+                />
+              </Grid>
+
+              {/* Module-specific filters */}
+              {/* Products Module - Categories & Products */}
+              {currentModule === 'products' && (
+                <>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.categories}
+                      value={selectedCategories}
+                      onChange={(event, newValue) => setSelectedCategories(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Categories" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.products}
+                      value={selectedProducts}
+                      onChange={(event, newValue) => setSelectedProducts(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Products" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                </>
+              )}
+
+              {/* Students Module - Departments & Categories */}
+              {currentModule === 'students' && (
+                <>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.departments}
+                      value={selectedDepartments}
+                      onChange={(event, newValue) => setSelectedDepartments(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Departments" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.categories}
+                      value={selectedCategories}
+                      onChange={(event, newValue) => setSelectedCategories(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Categories" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                </>
+              )}
+
+              {/* Orders Module - Products, Statuses, Categories & Students */}
+              {currentModule === 'orders' && (
+                <>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.products}
+                      value={selectedProducts}
+                      onChange={(event, newValue) => setSelectedProducts(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Products" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.order_statuses || ['pending', 'approved', 'completed', 'cancelled', 'overdue', 'closed']}
+                      value={selectedStatuses}
+                      onChange={(event, newValue) => setSelectedStatuses(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Order Status" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.categories}
+                      value={selectedCategories}
+                      onChange={(event, newValue) => setSelectedCategories(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Categories" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.students || []}
+                      value={selectedStudents}
+                      onChange={(event, newValue) => setSelectedStudents(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Students" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                          label="Select Categories" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                </>
+              )}
+
+              {/* Staff Module - Staff, Categories & Order Status */}
+              {currentModule === 'staff' && (
+                <>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.staff}
+                      value={selectedStaff}
+                      onChange={(event, newValue) => setSelectedStaff(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Staff" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.categories}
+                      value={selectedCategories}
+                      onChange={(event, newValue) => setSelectedCategories(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Categories" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.order_statuses || ['pending', 'approved', 'completed', 'cancelled', 'overdue', 'closed']}
+                      value={selectedStatuses}
+                      onChange={(event, newValue) => setSelectedStatuses(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Order Status" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid> 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                </>
+              )}
+
+              {/* Invoices Module - Invoice Types, Statuses, Students & Lenders */}
+              {currentModule === 'invoices' && (
+                <>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.invoice_types || ['lending', 'return', 'damage', 'replacement']}
+                      value={selectedInvoiceTypes || []}
+                      onChange={(event, newValue) => setSelectedInvoiceTypes(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Invoice Types" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.invoice_statuses || ['issued', 'returned', 'overdue', 'cancelled', 'closed', 'pending']}
+                      value={selectedInvoiceStatuses || []}
+                      onChange={(event, newValue) => setSelectedInvoiceStatuses(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Invoice Status" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.students || []}
+                      value={selectedStudents || []}
+                      onChange={(event, newValue) => setSelectedStudents(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Students" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Autocomplete
+                      multiple
+                      options={filterOptions.lenders || []}
+                      value={selectedLenders || []}
+                      onChange={(event, newValue) => setSelectedLenders(newValue)}
+                      renderInput={(params) => (
+                        <TextField 
+                          {...params} 
+                          label="Select Lenders" 
+                          size="small"
+                          sx={{
+                            '& .MuiOutlinedInput-root': {
+                              backgroundColor: 'white',
+                              '& fieldset': { borderColor: '#e2e8f0' },
+                              '&:hover fieldset': { borderColor: '#cbd5e1' },
+                              '&.Mui-focused fieldset': { borderColor: '#3b82f6' }
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </Grid>
+                </>
+              )}
+            </Grid>
+          </DialogContent>
+          
+          <DialogActions sx={{ 
+            p: 3, 
+            backgroundColor: 'white',
+            borderTop: '1px solid #e2e8f0',
+            gap: 2
+          }}>
+            <Button 
+              onClick={() => setFilterDialogOpen(false)}
+              sx={{ 
+                color: '#64748b',
+                textTransform: 'none',
+                fontWeight: 500,
+                '&:hover': { backgroundColor: '#f8fafc' }
+              }}
+            >
+              Cancel
+            </Button>
+            <Button 
+              variant="contained"
+              onClick={applyFiltersAndExport}
+              disabled={loading}
+              startIcon={<DownloadIcon />}
+              sx={{ 
+                backgroundColor: '#3b82f6',
+                textTransform: 'none',
+                fontWeight: 500,
+                borderRadius: '6px',
+                boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                '&:hover': { 
+                  backgroundColor: '#2563eb',
+                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                }
+              }}
+            >
+              Export Excel
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </motion.div>
+    </Box>
+  );
+}
+
+export default InstrumentCluster;

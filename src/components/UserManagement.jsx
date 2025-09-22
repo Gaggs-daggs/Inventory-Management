@@ -388,6 +388,49 @@ function UserManagement() {
     });
   };
 
+  // Toggle user status between active and inactive
+  const toggleUserStatus = async (user) => {
+    const newStatus = user.status === 'active' ? 'inactive' : 'active';
+    
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/users/${user.id}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+
+      if (response.ok) {
+        // Update user in local state
+        setUsers(prevUsers => 
+          prevUsers.map(u => 
+            u.id === user.id ? { ...u, status: newStatus } : u
+          )
+        );
+        
+        setSuccess(`User ${newStatus === 'active' ? 'activated' : 'deactivated'} successfully`);
+        
+        console.log(`User ${user.username} status changed from ${user.status} to ${newStatus}`);
+      } else if (response.status === 404) {
+        // API endpoint not available, update local state only
+        setUsers(prevUsers => 
+          prevUsers.map(u => 
+            u.id === user.id ? { ...u, status: newStatus } : u
+          )
+        );
+        setSuccess(`User ${newStatus === 'active' ? 'activated' : 'deactivated'} successfully (local only)`);
+        
+        console.log(`User ${user.username} status changed locally from ${user.status} to ${newStatus} (API not available)`);
+      } else {
+        throw new Error('Failed to update user status');
+      }
+    } catch (error) {
+      console.error('Error toggling user status:', error);
+      setError(`Failed to ${newStatus === 'active' ? 'activate' : 'deactivate'} user. Please try again.`);
+    }
+  };
+
   const handleOpenCreateDialog = () => {
     resetForm();
     setOpenCreateDialog(true);
@@ -415,7 +458,7 @@ function UserManagement() {
     }
   };
 
-  const getStatusChip = (status) => {
+  const getStatusChip = (status, onClick = null) => {
     const statusConfig = {
       active: { label: 'Active', color: 'success', icon: <ActiveIcon /> },
       inactive: { label: 'Inactive', color: 'default', icon: <BlockIcon /> },
@@ -431,7 +474,15 @@ function UserManagement() {
         label={config.label}
         color={config.color}
         size="small"
-        sx={{ fontWeight: 600 }}
+        onClick={onClick}
+        sx={{ 
+          fontWeight: 600,
+          cursor: onClick ? 'pointer' : 'default',
+          '&:hover': onClick ? {
+            backgroundColor: config.color === 'success' ? '#dcfce7' : '#f3f4f6',
+            transform: 'scale(1.05)'
+          } : {}
+        }}
       />
     );
   };
@@ -559,7 +610,9 @@ function UserManagement() {
                             </Box>
                           </TableCell>
                           <TableCell>
-                            {getStatusChip(user.status)}
+                            <Tooltip title="Click to toggle status">
+                              {getStatusChip(user.status, () => toggleUserStatus(user))}
+                            </Tooltip>
                           </TableCell>
                           <TableCell>
                             <Typography variant="body2" sx={{ color: '#6B7280', fontSize: '0.7rem' }}>
