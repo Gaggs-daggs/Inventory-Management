@@ -3,9 +3,13 @@
 
 class NotificationService {
   static addNotification(type, title, message, action = null) {
+    console.log('🔧 NotificationService.addNotification called:', { type, title, message });
+    console.log('🌐 window.addNotification exists:', typeof window.addNotification);
     // Use the global function exposed by App.jsx
     if (window.addNotification) {
       window.addNotification(type, title, message, action);
+    } else {
+      console.error('❌ window.addNotification is not available');
     }
   }
 
@@ -32,6 +36,22 @@ class NotificationService {
       'Student Created',
       `${studentName} has been successfully added to the system`,
       () => window.location.hash = '#students'
+    );
+  }
+
+  static staffCreated(staffName) {
+    this.success(
+      'Staff Member Added',
+      `${staffName} has been added to the staff directory`,
+      () => window.location.hash = '#lenders'
+    );
+  }
+
+  static lenderCreated(lenderName) {
+    this.success(
+      'Lender Added',
+      `${lenderName} has been added as a lending staff member`,
+      () => window.location.hash = '#lenders'
     );
   }
 
@@ -71,6 +91,30 @@ class NotificationService {
     this.warning(
       'Order Delayed',
       `Order #${orderNumber} delivery has been delayed`,
+      () => window.location.hash = '#orders'
+    );
+  }
+
+  static orderOverdue(orderNumber, studentName) {
+    this.warning(
+      'Order Overdue',
+      `Order #${orderNumber} by ${studentName} is now overdue`,
+      () => window.location.hash = '#orders'
+    );
+  }
+
+  static overdueEmailSent(orderNumber, recipient) {
+    this.info(
+      'Overdue Notice Sent',
+      `Overdue notification sent for Order #${orderNumber} to ${recipient}`,
+      () => window.location.hash = '#orders'
+    );
+  }
+
+  static bulkOverdueProcessed(count) {
+    this.success(
+      'Overdue Processing Complete',
+      `${count} overdue orders processed and notifications sent`,
       () => window.location.hash = '#orders'
     );
   }

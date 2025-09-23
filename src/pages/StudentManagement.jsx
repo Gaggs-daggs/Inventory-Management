@@ -9,6 +9,7 @@ import {
   Person, School, Phone, Email, Add, Edit, Delete, Search,
   Assignment, CalendarToday, LocationOn, Refresh, RemoveCircle
 } from '@mui/icons-material';
+import NotificationService from '../services/notificationService';
 
 const sampleStudents = [
   {
@@ -122,8 +123,7 @@ function StudentManagement() {
     email: '',
     phone: '',
     department: '',
-    year: '',
-    course: ''
+    year: ''
   }]);
 
   // Load students from API on component mount
@@ -141,7 +141,7 @@ function StudentManagement() {
             contact: student.phone || '',
             department: student.department || '',
             year: student.year_of_study ? `${student.year_of_study}${getOrdinalSuffix(student.year_of_study)} Year` : '',
-            project_title: student.course || '',
+            project_title: student.department || '',  // Use department for project_title/course display
             supervisor: "TBD",
             active_loans: 0,
             total_borrowed: 0,
@@ -281,8 +281,7 @@ function StudentManagement() {
       email: '',
       phone: '',
       department: '',
-      year: '',
-      course: ''
+      year: ''
     }]);
   };
 
@@ -294,8 +293,7 @@ function StudentManagement() {
       email: '',
       phone: '',
       department: '',
-      year: '',
-      course: ''
+      year: ''
     }]);
   };
 
@@ -306,8 +304,7 @@ function StudentManagement() {
       email: '',
       phone: '',
       department: '',
-      year: '',
-      course: ''
+      year: ''
     }]);
   };
 
@@ -332,7 +329,7 @@ function StudentManagement() {
     );
 
     if (invalidStudents.length > 0) {
-      alert('Please fill in all required fields (Name, Email, Department) for all students');
+      NotificationService.error('Validation Error', 'Please fill in all required fields (Name, Email, Department) for all students');
       return;
     }
 
@@ -347,8 +344,7 @@ function StudentManagement() {
           email: student.email.trim(),
           phone: student.phone.trim(),
           department: student.department,
-          year_of_study: parseInt(student.year) || 1,
-          course: student.course
+          year_of_study: parseInt(student.year) || 1
         };
 
         const response = await fetch('http://localhost:8000/api/students', {
@@ -377,19 +373,19 @@ function StudentManagement() {
         contact: student.phone,
         department: student.department,
         year: `${student.year_of_study}${getOrdinalSuffix(student.year_of_study)} Year`,
-        project_title: student.course,
+        project_title: student.department || '',
         supervisor: "TBD",
         active_loans: 0,
         total_borrowed: 0,
         status: "Active"
       }))]);
       
-      alert(`Successfully created ${createdStudents.length} students!`);
+      NotificationService.success('Students Created', `Successfully created ${createdStudents.length} students`);
       handleCloseBulkAdd();
       
     } catch (error) {
       console.error('Error creating students:', error);
-      alert(`Failed to create students: ${error.message}`);
+      NotificationService.error('Creation Failed', `Failed to create students: ${error.message}`);
     }
   };
 
@@ -598,11 +594,10 @@ function StudentManagement() {
           </Typography>
           <TableContainer component={Paper} sx={{ mt: 2 }}>
             <Table>
+              {/* Removed Course/Department column as requested */}
               <TableHead>
                 <TableRow>
                   <TableCell>Student</TableCell>
-                  <TableCell>Department</TableCell>
-                  <TableCell>Project</TableCell>
                   <TableCell>Supervisor</TableCell>
                   <TableCell align="center">Active Loans</TableCell>
                   <TableCell align="center">Total Borrowed</TableCell>
@@ -631,14 +626,6 @@ function StudentManagement() {
                           </Typography>
                         </Box>
                       </Box>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2">{student.department}</Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" sx={{ maxWidth: 200 }}>
-                        {student.project_title}
-                      </Typography>
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{student.supervisor}</Typography>

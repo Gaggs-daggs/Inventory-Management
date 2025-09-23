@@ -80,4 +80,14 @@ async def trigger_manual_overdue_check():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    import os
+    
+    # Check if running in Docker environment
+    is_docker = os.environ.get("POSTGRES_HOST") == "postgres"
+    
+    if is_docker:
+        # Docker configuration - no reload, bind to all interfaces
+        uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=False)
+    else:
+        # Local development configuration - bind to all interfaces for frontend access
+        uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

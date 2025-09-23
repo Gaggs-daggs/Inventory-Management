@@ -62,7 +62,6 @@ import InvoiceManagement from './components/InvoiceManagement';
 import InvoiceDashboard from './components/InvoiceDashboard';
 import LoginPage from './components/MinimalLoginPage';
 import UserManagement from './components/UserManagement';
-import NotificationSystem from './components/NotificationSystem';
 
 // Import theme and components
 import { lightMinimalTheme } from './theme/lightTheme';
@@ -309,6 +308,7 @@ function App() {
 
   // Function to add notification from other components
   const addNotification = (type, title, message, action = null) => {
+    console.log('🔔 Adding notification:', { type, title, message });
     const newNotification = {
       id: Date.now(),
       type,
@@ -319,13 +319,29 @@ function App() {
       action
     };
 
-    setNotifications(prev => [newNotification, ...prev.slice(0, 19)]);
-    setUnreadCount(prev => prev + 1);
+    setNotifications(prev => {
+      const updated = [newNotification, ...prev.slice(0, 19)];
+      console.log('📝 Updated notifications:', updated);
+      return updated;
+    });
+    setUnreadCount(prev => {
+      const newCount = prev + 1;
+      console.log('📊 Unread count:', newCount);
+      return newCount;
+    });
   };
 
   // Expose notification function to window for global access
   useEffect(() => {
     window.addNotification = addNotification;
+    console.log('🌐 window.addNotification set up:', typeof window.addNotification);
+    
+    // Test notification on load
+    setTimeout(() => {
+      console.log('⏰ Testing notification after 2 seconds...');
+      addNotification('info', 'System Ready', 'Notification system is now active');
+    }, 2000);
+    
     return () => {
       delete window.addNotification;
     };
@@ -479,13 +495,24 @@ function App() {
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              {/* Temporary test button */}
+              <IconButton 
+                color="inherit"
+                onClick={() => addNotification('success', 'Test Notification', 'This is a test notification to verify the system works')}
+                size="small"
+              >
+                <Typography variant="caption" sx={{ color: 'white', fontSize: '10px' }}>TEST</Typography>
+              </IconButton>
+              
               <IconButton 
                 color="inherit"
                 onClick={handleNotificationClick}
                 size="small"
                 sx={{ position: 'relative' }}
               >
-                <NotificationsIcon fontSize="small" />
+                <Badge badgeContent={unreadCount} color="error" max={99}>
+                  <NotificationsIcon fontSize="small" />
+                </Badge>
               </IconButton>
               
               <IconButton 
@@ -695,18 +722,6 @@ function App() {
                 </Box>
 
                 {/* Menu Items */}
-                <MenuItem onClick={() => setUserMenuAnchor(null)}>
-                  <AccountIcon sx={{ mr: 2, color: '#64748B' }} />
-                  <Typography>Profile Settings</Typography>
-                </MenuItem>
-                
-                <MenuItem onClick={() => setUserMenuAnchor(null)}>
-                  <SettingsIcon sx={{ mr: 2, color: '#64748B' }} />
-                  <Typography>Preferences</Typography>
-                </MenuItem>
-                
-                <Divider sx={{ my: 1, borderColor: '#E2E8F0' }} />
-                
                 <MenuItem 
                   onClick={handleLogout}
                   sx={{ 
@@ -811,9 +826,6 @@ function App() {
             {renderContent()}
           </Box>
         </Box>
-        
-        {/* Notification System */}
-        <NotificationSystem />
     </ThemeProvider>
   );
 }

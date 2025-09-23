@@ -8,13 +8,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-eng \
-    libgl1-mesa-glx \
+    libgl1-mesa-dev \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
     libxrender-dev \
     libgomp1 \
-    libglib2.0-0 \
     libpq-dev \
     gcc \
     curl \
@@ -30,7 +29,9 @@ RUN pip install --no-cache-dir psycopg2-binary bcrypt
 # Copy backend code and authentication files
 COPY backend/ ./backend/
 COPY *.sql ./
-COPY sample_invoices/ ./sample_invoices/
+
+# Create sample_invoices directory
+RUN mkdir -p ./sample_invoices
 
 # Create uploads directory
 RUN mkdir -p backend/uploads/invoices
@@ -56,7 +57,7 @@ EXPOSE 8000
 
 # Health check for authentication endpoint
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:8000/health || curl -f http://localhost:8000/api/auth/me || exit 1
+    CMD curl -f http://localhost:8000/health || exit 1
 
-# Start command using the correct main.py entry point
+# Start command using the main.py entry point which handles startup events
 CMD ["python", "backend/main.py"]

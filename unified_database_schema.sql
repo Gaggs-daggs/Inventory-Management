@@ -378,10 +378,34 @@ CREATE TABLE students (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE lenders (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lender_id VARCHAR(50),
+    name VARCHAR(200) NOT NULL,
+    email VARCHAR(200),
+    phone VARCHAR(20),
+    department VARCHAR(100) NOT NULL DEFAULT 'Unknown',
+    designation VARCHAR(100), -- Staff designation (Professor, Lab Assistant, etc.)
+    employee_id VARCHAR(50), -- Employee ID number
+    office_location VARCHAR(200), -- Office/Lab location
+    authority_level VARCHAR(50) DEFAULT 'standard', -- standard, senior, admin
+    can_approve_lending BOOLEAN DEFAULT true, -- Can this lender approve lending requests
+    can_lend_high_value BOOLEAN DEFAULT false, -- Can lend high-value items
+    max_lending_value DECIMAL(10,2) DEFAULT 1000.00, -- Maximum value they can lend
+    emergency_contact VARCHAR(200),
+    emergency_phone VARCHAR(20),
+    is_active BOOLEAN DEFAULT true,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE orders (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     order_number VARCHAR(50) UNIQUE NOT NULL,
     student_id UUID REFERENCES students(id) ON DELETE CASCADE,
+    lender_id UUID REFERENCES lenders(id) ON DELETE SET NULL,
+    approved_by_lender UUID REFERENCES lenders(id) ON DELETE SET NULL,
     order_type VARCHAR(50) DEFAULT 'lending',
     status VARCHAR(50) DEFAULT 'pending',
     total_items INTEGER DEFAULT 0,
@@ -429,6 +453,8 @@ CREATE TABLE invoices (
     invoice_number VARCHAR(50) NOT NULL UNIQUE,
     order_id UUID REFERENCES orders(id) ON DELETE CASCADE,
     student_id UUID REFERENCES students(id) ON DELETE CASCADE,
+    lender_id UUID REFERENCES lenders(id) ON DELETE SET NULL,
+    issued_by_lender UUID REFERENCES lenders(id) ON DELETE SET NULL,
     invoice_type VARCHAR(50) DEFAULT 'lending',
     status VARCHAR(50) DEFAULT 'draft',
     
@@ -677,9 +703,22 @@ CREATE INDEX idx_students_email_flexible ON students(email) WHERE email IS NOT N
 CREATE UNIQUE INDEX students_student_id_unique_when_not_empty ON students(student_id) WHERE student_id IS NOT NULL AND student_id != '';
 CREATE UNIQUE INDEX students_email_unique_when_not_empty ON students(email) WHERE email IS NOT NULL AND email != '';
 
+-- Lender indexes
+CREATE INDEX idx_lenders_lender_id ON lenders(lender_id);
+CREATE INDEX idx_lenders_email ON lenders(email);
+CREATE INDEX idx_lenders_name ON lenders(name);
+CREATE INDEX idx_lenders_department ON lenders(department);
+CREATE INDEX idx_lenders_employee_id ON lenders(employee_id);
+CREATE INDEX idx_lenders_is_active ON lenders(is_active);
+CREATE UNIQUE INDEX lenders_lender_id_unique_when_not_empty ON lenders(lender_id) WHERE lender_id IS NOT NULL AND lender_id != '';
+CREATE UNIQUE INDEX lenders_email_unique_when_not_empty ON lenders(email) WHERE email IS NOT NULL AND email != '';
+CREATE UNIQUE INDEX lenders_employee_id_unique_when_not_empty ON lenders(employee_id) WHERE employee_id IS NOT NULL AND employee_id != '';
+
 -- Order indexes
 CREATE INDEX idx_orders_order_number ON orders(order_number);
 CREATE INDEX idx_orders_student_id ON orders(student_id);
+CREATE INDEX idx_orders_lender_id ON orders(lender_id);
+CREATE INDEX idx_orders_approved_by_lender ON orders(approved_by_lender);
 CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_orders_date ON orders(requested_date);
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
@@ -689,6 +728,8 @@ CREATE INDEX idx_order_items_product_id ON order_items(product_id);
 CREATE INDEX idx_invoices_invoice_number ON invoices(invoice_number);
 CREATE INDEX idx_invoices_order_id ON invoices(order_id);
 CREATE INDEX idx_invoices_student_id ON invoices(student_id);
+CREATE INDEX idx_invoices_lender_id ON invoices(lender_id);
+CREATE INDEX idx_invoices_issued_by_lender ON invoices(issued_by_lender);
 CREATE INDEX idx_invoices_status ON invoices(status);
 CREATE INDEX idx_invoices_issue_date ON invoices(issue_date);
 CREATE INDEX idx_invoices_type ON invoices(invoice_type);
@@ -714,6 +755,7 @@ CREATE INDEX idx_notifications_user_id ON notifications(user_id);
 CREATE TRIGGER update_categories_updated_at BEFORE UPDATE ON categories FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON products FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_students_updated_at BEFORE UPDATE ON students FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_lenders_updated_at BEFORE UPDATE ON lenders FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_orders_updated_at BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_order_items_updated_at BEFORE UPDATE ON order_items FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_invoices_updated_at BEFORE UPDATE ON invoices FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

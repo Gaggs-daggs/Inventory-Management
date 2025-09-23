@@ -691,6 +691,7 @@ const InvoiceManagement = ({ currentUser }) => {
 
   const handleCreateInvoiceSuccess = (invoice) => {
     setSuccess(`Invoice ${invoice.invoice_number} created successfully!`);
+    NotificationService.invoiceCreated(invoice.invoice_number);
     setCreateInvoiceDialogOpen(false);
     fetchInvoices();
     fetchSummary();
@@ -698,6 +699,7 @@ const InvoiceManagement = ({ currentUser }) => {
 
   const handleOCRInvoiceSuccess = (invoice) => {
     setSuccess(`Invoice ${invoice.invoice_number} created from upload successfully!`);
+    NotificationService.invoiceCreated(invoice.invoice_number);
     setOcrInvoiceDialogOpen(false);
     fetchInvoices();
     fetchSummary();
@@ -2210,6 +2212,7 @@ const InvoiceManagement = ({ currentUser }) => {
         onClose={() => setCreateInvoiceDialogOpen(false)}
         onSuccess={(result) => {
           setSuccess(`Invoice created successfully! Invoice number: ${result.invoice_number}`);
+          NotificationService.invoiceCreated(result.invoice_number);
           setCreateInvoiceDialogOpen(false);
           fetchInvoices();
           fetchSummary();
@@ -2246,6 +2249,7 @@ const InvoiceManagement = ({ currentUser }) => {
         onClose={() => setBulkUploadDialogOpen(false)}
         onSuccess={(result) => {
           setSuccess(`Bulk upload completed! ${result.successful} invoices created successfully, ${result.failed} failed.`);
+          NotificationService.success('Bulk Upload Complete', `${result.successful} invoices created successfully${result.failed > 0 ? `, ${result.failed} failed` : ''}`);
           setBulkUploadDialogOpen(false);
           fetchInvoices();
           fetchSummary();
@@ -2258,6 +2262,7 @@ const InvoiceManagement = ({ currentUser }) => {
         onClose={() => setBulkCSVDialogOpen(false)}
         onSuccess={(result) => {
           setSuccess(`Bulk CSV upload completed! ${result.successful} invoices created successfully, ${result.failed} failed.`);
+          NotificationService.success('Bulk CSV Upload Complete', `${result.successful} invoices created successfully${result.failed > 0 ? `, ${result.failed} failed` : ''}`);
           setBulkCSVDialogOpen(false);
           fetchInvoices();
           fetchSummary();

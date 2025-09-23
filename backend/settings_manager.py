@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class DatabaseSettings:
     """Database configuration settings"""
     host: str = "localhost"
-    port: int = 5432
+    port: int = 5433
     database: str = "inventory_management"
     username: str = "postgres"
     password: str = "gugan@2022"

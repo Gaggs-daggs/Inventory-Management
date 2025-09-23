@@ -356,6 +356,9 @@ async def create_invoice_with_student(
         invoice_result = db.execute_query(invoice_query, query_params)
         
         if not invoice_result:
+            api_logger.error("Database query returned empty result")
+            api_logger.error(f"Query: {invoice_query}")
+            api_logger.error(f"Params: {query_params}")
             raise HTTPException(status_code=500, detail="Failed to create invoice")
         
         created_invoice = invoice_result[0]
@@ -380,6 +383,9 @@ async def create_invoice_with_student(
         
     except Exception as e:
         api_logger.error(f"Error creating invoice with student: {str(e)}")
+        api_logger.error(f"Exception type: {type(e).__name__}")
+        import traceback
+        api_logger.error(f"Full traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"Failed to create invoice: {str(e)}")
 
 # New endpoint for creating invoice with automatic student creation and image storage
@@ -577,12 +583,12 @@ async def create_invoice_with_student_and_image(
         # Step 4: Create the invoice
         invoice_uuid = str(uuid.uuid4())
         
-        # lender_id and issued_by_lender are now set above during staff processing
-        
+        # Use the actual schema columns that exist
         invoice_query = """
         INSERT INTO invoices (
-            id, student_id, invoice_type, status, due_date, expected_return_date, issued_by, notes, lender_id, issued_by_lender, total_value, total_items
-        ) VALUES (%s, %s, %s, 'issued', %s, %s, %s, %s, %s, %s, %s, %s)
+            id, student_id, invoice_type, status, due_date, expected_return_date, 
+            issued_by, notes, total_value, total_items
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING *
         """
         
@@ -604,9 +610,12 @@ async def create_invoice_with_student_and_image(
             except:
                 parsed_expected_return_date = None
         
+        # Use issued_by as the staff name instead of lender_id
+        staff_name = normalized_lender_name if normalized_lender_name else issued_by
+        
         invoice_result = db.execute_query(
             invoice_query, 
-            (invoice_uuid, actual_student_id, invoice_type, parsed_due_date, parsed_expected_return_date, issued_by, notes, lender_id, issued_by_lender, final_total_value, components_count)
+            (invoice_uuid, actual_student_id, invoice_type, 'issued', parsed_due_date, parsed_expected_return_date, staff_name, notes, final_total_value, components_count)
         )
         
         if not invoice_result:
@@ -760,7 +769,7 @@ async def create_invoice_with_student_and_image(
         raise HTTPException(status_code=500, detail=f"Failed to create invoice: {str(e)}")
 
 
-@invoice_router.get("/", response_model=List[InvoiceDetail])
+@invoice_router.get("/")
 async def get_invoices(
     response: Response,
     skip: int = 0,
@@ -807,20 +816,11 @@ async def get_invoices(
         s.email as student_email,
         s.department,
         s.year_of_study,
-        l.name as lender_name,
-        l.email as lender_email,
-        l.department as lender_department,
-        l.designation as lender_designation,
-        l2.name as issued_by_lender_name,
         (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id = i.id) as item_count,
-        (SELECT COUNT(*) FROM invoice_images img WHERE img.invoice_id = i.id) as image_count,
-        (SELECT COUNT(*) FROM student_acknowledgments sa WHERE sa.invoice_id = i.id) as acknowledgment_count,
-        (SELECT MAX(acknowledged_at) FROM student_acknowledgments sa WHERE sa.invoice_id = i.id) as latest_acknowledgment
+        (SELECT COUNT(*) FROM invoice_images img WHERE img.invoice_id = i.id) as image_count
     FROM invoices i
     LEFT JOIN orders o ON i.order_id = o.id
     LEFT JOIN students s ON i.student_id = s.id
-    LEFT JOIN lenders l ON i.lender_id = l.id
-    LEFT JOIN lenders l2 ON i.issued_by_lender = l2.id
     {where_clause}
     ORDER BY i.created_at DESC
     OFFSET %s LIMIT %s
@@ -830,7 +830,7 @@ async def get_invoices(
     return db.execute_query(query, tuple(params))
 
 # Fix the route to match frontend expectations
-@invoice_router.get("/{invoice_id}", response_model=InvoiceDetail)
+@invoice_router.get("/{invoice_id}")
 async def get_invoice(invoice_id: str, db: DatabaseManager = Depends(get_db)):
     """Get invoice by ID with all related data"""
     try:

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime, date
 import uuid
@@ -11,6 +11,7 @@ import time
 import json
 import requests
 import psycopg2
+import hashlib
 from database_manager import get_db, DatabaseManager
 from logging_config import api_logger, main_logger, db_logger, log_performance
 import logging
@@ -61,22 +62,9 @@ else:
 # Add CORS middleware FIRST - this is crucial for proper CORS handling
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000", 
-        "http://localhost:3001", 
-        "http://localhost:3002", 
-        "http://localhost:3003", 
-        "http://localhost:3004",
-        "http://localhost:5173",  # Vite default port
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:3001", 
-        "http://127.0.0.1:3002", 
-        "http://127.0.0.1:3003", 
-        "http://127.0.0.1:3004",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=["*"],  # DEBUG: Allow all origins for troubleshooting
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -267,6 +255,32 @@ class Order(BaseModel):
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
     items: List[OrderItem] = []
+
+# User models for authentication and user management
+class UserCreate(BaseModel):
+    username: str
+    email: str
+    full_name: str
+    password: str
+    role: str = "staff"
+
+class UserUpdate(BaseModel):
+    username: Optional[str] = None
+    email: Optional[str] = None
+    full_name: Optional[str] = None
+    password: Optional[str] = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+
+class User(BaseModel):
+    id: int
+    username: str
+    email: str
+    full_name: str
+    role: str
+    status: str
+    created_at: Optional[datetime] = None
+    last_login: Optional[datetime] = None
 
 # API Endpoints
 
@@ -568,6 +582,38 @@ async def update_category(
     except Exception as e:
         api_logger.error(f"Error updating category {category_id}: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to update category: {str(e)}")
+
+@app.delete("/api/categories/{category_id}")
+async def delete_category(category_id: str, db: DatabaseManager = Depends(get_db)):
+    """Delete a category"""
+    # Check if category exists
+    existing = db.execute_query("SELECT * FROM categories WHERE id = %s", (category_id,))
+    if not existing:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    # Check if category is being used by any products
+    products_using_category = db.execute_query(
+        "SELECT COUNT(*) as count FROM products WHERE category_id = %s", 
+        (category_id,)
+    )
+    
+    if products_using_category and products_using_category[0]['count'] > 0:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Cannot delete category. It is being used by {products_using_category[0]['count']} product(s)"
+        )
+    
+    try:
+        # Delete the category
+        success = db.execute_command("DELETE FROM categories WHERE id = %s", (category_id,))
+        if success:
+            api_logger.info(f"Category {category_id} deleted successfully")
+            return {"message": "Category deleted successfully"}
+        else:
+            raise HTTPException(status_code=500, detail="Failed to delete category")
+    except Exception as e:
+        api_logger.error(f"Error deleting category {category_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete category: {str(e)}")
 
 # Product endpoints
 @app.get("/api/products", response_model=List[Product])
@@ -1108,46 +1154,57 @@ async def get_student_by_student_id(student_id: str, db: DatabaseManager = Depen
 
 # Lender models
 class LenderCreate(BaseModel):
-    lender_id: Optional[str] = None  # Made optional, can be auto-generated
     name: str
     email: Optional[str] = None
     phone: Optional[str] = None
     department: str
     designation: Optional[str] = None  # Professor, Lab Assistant, etc.
     employee_id: Optional[str] = None
-    office_location: Optional[str] = None
-    authority_level: str = "standard"  # standard, senior, admin
-    can_approve_lending: bool = True
-    can_lend_high_value: bool = False
 
 class Lender(BaseModel):
     id: str
-    lender_id: str
     name: str
     email: Optional[str]
     phone: Optional[str]
     department: str
     designation: Optional[str]
     employee_id: Optional[str]
-    office_location: Optional[str]
-    authority_level: str
-    can_approve_lending: bool
-    can_lend_high_value: bool
     is_active: bool
     created_at: datetime
     updated_at: datetime
 
 # Lender endpoints
-@app.get("/api/lenders", response_model=List[Lender])
+@app.get("/api/lenders")
 async def get_lenders(db: DatabaseManager = Depends(get_db)):
     """Get all lenders (both active and inactive)"""
-    query = "SELECT * FROM lenders ORDER BY name"
-    results = db.execute_query(query)
-    return results
+    try:
+        query = "SELECT * FROM lenders ORDER BY name"
+        results = db.execute_query(query)
+        
+        # Convert Decimal values to float for JSON serialization
+        for result in results:
+            if result.get('max_lending_value'):
+                result['max_lending_value'] = float(result['max_lending_value'])
+        
+        return results
+    except Exception as e:
+        api_logger.error(f"Error in get_lenders: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        api_logger.info(f"Found {len(results)} lenders")
+        
+        # Convert Decimal values to float for JSON serialization
+        for result in results:
+            if result.get('max_lending_value'):
+                result['max_lending_value'] = float(result['max_lending_value'])
+        
+        return results
+    except Exception as e:
+        api_logger.error(f"Error in get_lenders: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
-@app.post("/api/lenders", response_model=Lender)
+@app.post("/api/lenders")
 async def create_lender(lender: LenderCreate, db: DatabaseManager = Depends(get_db)):
-    """Create a new lender with flexible handling"""
+    """Create a new lender/staff member"""
     import uuid
     import logging
     
@@ -1156,60 +1213,46 @@ async def create_lender(lender: LenderCreate, db: DatabaseManager = Depends(get_
     
     # Validate required fields
     if not lender.name or not lender.name.strip():
-        raise HTTPException(status_code=400, detail="Lender name is required")
+        raise HTTPException(status_code=400, detail="Staff name is required")
     if not lender.department or not lender.department.strip():
         raise HTTPException(status_code=400, detail="Department is required")
     
-    # If no lender_id provided, generate one
-    if not lender.lender_id or not lender.lender_id.strip():
-        # Generate a unique lender ID
-        timestamp = int(time.time() * 1000) % 1000000
-        lender.lender_id = f"LEND{timestamp}"
-    
-    # Generate email if not provided
-    if not lender.email or not lender.email.strip():
-        lender.email = f"{lender.lender_id.lower()}@staff.local"
-    
-    # Check if lender already exists by lender_id (flexible check)
-    existing_lender_by_id = db.execute_query("SELECT * FROM lenders WHERE lender_id = %s", (lender.lender_id,))
-    if existing_lender_by_id:
-        logger.info(f"Lender with ID {lender.lender_id} already exists, returning existing")
-        return existing_lender_by_id[0]
-    
-    # Check if lender exists by email (flexible check)
-    if lender.email and lender.email.strip() and not lender.email.endswith("@staff.local"):
-        existing_lender_by_email = db.execute_query("SELECT * FROM lenders WHERE email = %s", (lender.email,))
-        if existing_lender_by_email:
-            logger.info(f"Lender with email {lender.email} already exists, returning existing")
-            return existing_lender_by_email[0]
-    
-    # Create new lender
+    # Create new lender with all provided fields
     lender_uuid = str(uuid.uuid4())
     
-    query = """
-    INSERT INTO lenders (id, lender_id, name, email, phone, department, designation, 
-                        employee_id, office_location, authority_level, can_approve_lending, 
-                        can_lend_high_value, is_active)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-    RETURNING *
+    # Insert the lender
+    insert_query = """
+    INSERT INTO lenders (id, name, department, email, phone, designation, employee_id)
+    VALUES (%s, %s, %s, %s, %s, %s, %s)
     """
     
+    # Then select it back
+    select_query = "SELECT * FROM lenders WHERE id = %s"
+    
     try:
-        result = db.execute_query(query, (
+        # Insert the lender
+        success = db.execute_command(insert_query, (
             lender_uuid,
-            lender.lender_id,
             lender.name,
+            lender.department,
             lender.email,
             lender.phone,
-            lender.department,
             lender.designation,
-            lender.employee_id,
-            lender.office_location,
-            lender.authority_level,
-            lender.can_approve_lending,
-            lender.can_lend_high_value,
-            True
+            lender.employee_id
         ))
+        
+        if success:
+            # Get the created lender
+            result = db.execute_query(select_query, (lender_uuid,))
+            if result:
+                logger.info(f"Lender created successfully: {result[0].get('name')}")
+                return result[0]
+            else:
+                logger.error("Lender was created but could not be retrieved")
+                raise HTTPException(status_code=500, detail="Lender created but could not be retrieved")
+        else:
+            logger.error("Failed to insert lender")
+            raise HTTPException(status_code=500, detail="Failed to insert lender")
         
         if result:
             logger.info(f"Lender created successfully: {result[0]['lender_id']}")
@@ -1256,46 +1299,36 @@ async def create_lenders_bulk(lenders: List[LenderCreate], db: DatabaseManager =
                 })
                 continue
 
-            # Generate lender_id if not provided
-            if not lender.lender_id or not lender.lender_id.strip():
-                timestamp = int(time.time() * 1000) % 1000000
-                lender.lender_id = f"LEND{timestamp}{i:03d}"
+            # Generate lender_id for internal use
+            timestamp = int(time.time() * 1000) % 1000000
+            generated_lender_id = f"LEND{timestamp}{i:03d}"
 
-            # Generate email if not provided
-            if not lender.email or not lender.email.strip():
-                lender.email = f"{lender.lender_id.lower()}@staff.local"
+            # Use provided email or generate one
+            email_to_use = lender.email if lender.email and lender.email.strip() else f"{generated_lender_id.lower()}@staff.local"
 
             # Create new lender
             lender_uuid = str(uuid.uuid4())
             
             query = """
-            
-            INSERT INTO lenders (id, lender_id, name, email, phone, department, designation, 
-                                employee_id, office_location, authority_level, can_approve_lending, 
-                                can_lend_high_value, is_active)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lenders (id, name, email, phone, department, designation, employee_id, is_active)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
             """
             
             result = db.execute_query(query, (
                 lender_uuid,
-                lender.lender_id,
                 lender.name,
-                lender.email,
+                email_to_use,
                 lender.phone,
                 lender.department,
                 lender.designation,
                 lender.employee_id,
-                lender.office_location,
-                lender.authority_level,
-                lender.can_approve_lending,
-                lender.can_lend_high_value,
                 True
             ))
             
             if result:
                 created_lenders.append(result[0])
-                logger.info(f"Bulk lender {i+1} created successfully: {result[0]['lender_id']}")
+                logger.info(f"Bulk lender {i+1} created successfully: {result[0]['name']}")
             else:
                 failed_lenders.append({
                     "index": i + 1,
@@ -1432,10 +1465,33 @@ async def bulk_delete_lenders(request: Request, db: DatabaseManager = Depends(ge
 
 @app.delete("/api/lenders/{lender_id}")
 async def delete_lender(lender_id: str, db: DatabaseManager = Depends(get_db)):
-    """Soft delete a lender (set is_active = false)"""
-    query = "UPDATE lenders SET is_active = false WHERE id = %s OR lender_id = %s"
-    if db.execute_command(query, (lender_id, lender_id)):
-        return {"message": "Lender deactivated successfully"}
+    """Delete a lender (hard delete)"""
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        # Check if lender exists first
+        check_query = "SELECT id, name FROM lenders WHERE id = %s"
+        existing = db.execute_query(check_query, (lender_id,))
+        
+        if not existing:
+            raise HTTPException(status_code=404, detail="Lender not found")
+        
+        # Hard delete the lender
+        delete_query = "DELETE FROM lenders WHERE id = %s"
+        result = db.execute_command(delete_query, (lender_id,))
+        
+        if result:
+            logger.info(f"Lender deleted successfully: {lender_id}")
+            return {"message": "Lender deleted successfully"}
+        else:
+            raise HTTPException(status_code=500, detail="Failed to delete lender")
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting lender {lender_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     
     raise HTTPException(status_code=500, detail="Failed to deactivate lender")
 
@@ -1449,6 +1505,228 @@ async def get_users(db: DatabaseManager = Depends(get_db)):
     except Exception as e:
         # Return empty array if users table doesn't exist or other errors
         return []
+
+@app.get("/api/auth/users")
+async def get_auth_users(db: DatabaseManager = Depends(get_db)):
+    """Get all users for user management"""
+    try:
+        query = """
+        SELECT id, username, email, full_name, role, status, created_at, last_login
+        FROM users 
+        ORDER BY created_at DESC
+        """
+        results = db.execute_query(query)
+        return results
+    except Exception as e:
+        api_logger.error(f"Error fetching users: {str(e)}")
+        return []
+
+@app.put("/api/auth/users/{user_id}/status")
+async def update_user_status(user_id: int, status_data: dict, db: DatabaseManager = Depends(get_db)):
+    """Update user status (active/inactive)"""
+    try:
+        # Get the status from the request (frontend sends "active" or "inactive")
+        status = status_data.get('status', 'active')
+        
+        # Update the status field in the database
+        query = "UPDATE users SET status = %s WHERE id = %s"
+        result = db.execute_command(query, (status, user_id))
+        
+        if result:
+            return {"success": True, "message": "User status updated successfully"}
+        else:
+            return {"success": False, "message": "User not found or update failed"}
+    except Exception as e:
+        return {"success": False, "message": f"Failed to update user status: {str(e)}"}
+
+@app.post("/api/auth/users")
+async def create_user(user_data: UserCreate, db: DatabaseManager = Depends(get_db)):
+    """Create a new user in the database"""
+    try:
+        # Check if username already exists
+        existing_user_query = "SELECT id FROM users WHERE username = %s OR email = %s"
+        existing_user = db.execute_query(existing_user_query, (user_data.username, user_data.email))
+        
+        if existing_user:
+            raise HTTPException(
+                status_code=400,
+                detail="Username or email already exists"
+            )
+        
+        # Hash the password using SHA256 (same method as login)
+        password_hash = hashlib.sha256(user_data.password.encode()).hexdigest()
+        
+        # Create new user in database
+        insert_query = """
+        INSERT INTO users (username, email, full_name, password_hash, role, status, created_at)
+        VALUES (%s, %s, %s, %s, %s, 'active', NOW())
+        RETURNING id, username, email, full_name, role, status, created_at
+        """
+        
+        result = db.execute_query(insert_query, (
+            user_data.username,
+            user_data.email,
+            user_data.full_name,
+            password_hash,  # Store the hashed password
+            user_data.role
+        ))
+        
+        if result:
+            new_user = result[0]
+            api_logger.info(f"Created new user: {new_user['username']} (ID: {new_user['id']})")
+            return {
+                "id": new_user["id"],
+                "username": new_user["username"],
+                "email": new_user["email"],
+                "full_name": new_user["full_name"],
+                "role": new_user["role"],
+                "status": new_user["status"],
+                "created_at": new_user["created_at"]
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to create user")
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        api_logger.error(f"Error creating user: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to create user: {str(e)}")
+
+@app.put("/api/auth/users/{user_id}")
+async def update_user(user_id: int, user_data: UserUpdate, db: DatabaseManager = Depends(get_db)):
+    """Update an existing user in the database"""
+    try:
+        # Check if user exists
+        check_query = "SELECT id FROM users WHERE id = %s"
+        existing_user = db.execute_query(check_query, (user_id,))
+        
+        if not existing_user:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+        
+        # Build dynamic update query based on provided fields
+        update_fields = []
+        update_values = []
+        
+        if user_data.username is not None:
+            # Check if new username is already taken by another user
+            username_check = "SELECT id FROM users WHERE username = %s AND id != %s"
+            existing_username = db.execute_query(username_check, (user_data.username, user_id))
+            if existing_username:
+                raise HTTPException(status_code=400, detail="Username already exists")
+            update_fields.append("username = %s")
+            update_values.append(user_data.username)
+            
+        if user_data.email is not None:
+            # Check if new email is already taken by another user
+            email_check = "SELECT id FROM users WHERE email = %s AND id != %s"
+            existing_email = db.execute_query(email_check, (user_data.email, user_id))
+            if existing_email:
+                raise HTTPException(status_code=400, detail="Email already exists")
+            update_fields.append("email = %s")
+            update_values.append(user_data.email)
+            
+        if user_data.full_name is not None:
+            update_fields.append("full_name = %s")
+            update_values.append(user_data.full_name)
+            
+        if user_data.password is not None:
+            # Hash the password using SHA256 (same method as login)
+            password_hash = hashlib.sha256(user_data.password.encode()).hexdigest()
+            update_fields.append("password_hash = %s")
+            update_values.append(password_hash)  # Store the hashed password
+            
+        if user_data.role is not None:
+            update_fields.append("role = %s")
+            update_values.append(user_data.role)
+            
+        if user_data.status is not None:
+            update_fields.append("status = %s")
+            update_values.append(user_data.status)
+        
+        if not update_fields:
+            raise HTTPException(status_code=400, detail="No fields provided for update")
+        
+        # Add updated_at field
+        update_fields.append("updated_at = NOW()")
+        update_values.append(user_id)  # For WHERE clause
+        
+        # Execute update query
+        update_query = f"""
+        UPDATE users 
+        SET {', '.join(update_fields)}
+        WHERE id = %s
+        RETURNING id, username, email, full_name, role, status, created_at, updated_at
+        """
+        
+        result = db.execute_query(update_query, update_values)
+        
+        if result:
+            updated_user = result[0]
+            api_logger.info(f"Updated user: {updated_user['username']} (ID: {updated_user['id']})")
+            return {
+                "id": updated_user["id"],
+                "username": updated_user["username"],
+                "email": updated_user["email"],
+                "full_name": updated_user["full_name"],
+                "role": updated_user["role"],
+                "status": updated_user["status"],
+                "created_at": updated_user["created_at"],
+                "updated_at": updated_user["updated_at"]
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to update user")
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        api_logger.error(f"Error updating user: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to update user: {str(e)}")
+
+@app.delete("/api/auth/users/{user_id}")
+async def delete_user(user_id: int, db: DatabaseManager = Depends(get_db)):
+    """Delete a user from the database"""
+    try:
+        # Check if user exists
+        check_query = "SELECT id, username FROM users WHERE id = %s"
+        existing_user = db.execute_query(check_query, (user_id,))
+        
+        if not existing_user:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+        
+        user_info = existing_user[0]
+        
+        # Prevent deletion of admin user (assuming ID 1 is admin)
+        if user_id == 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot delete admin user"
+            )
+        
+        # Delete the user
+        delete_query = "DELETE FROM users WHERE id = %s"
+        result = db.execute_command(delete_query, (user_id,))
+        
+        if result:
+            api_logger.info(f"Deleted user: {user_info['username']} (ID: {user_id})")
+            return {
+                "success": True,
+                "message": f"User {user_info['username']} deleted successfully",
+                "deleted_user_id": user_id
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to delete user")
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        api_logger.error(f"Error deleting user: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete user: {str(e)}")
 
 @app.get("/api/lenders/by-lender-id/{lender_id}")
 async def get_lender_by_lender_id(lender_id: str, db: DatabaseManager = Depends(get_db)):
@@ -1732,7 +2010,7 @@ async def create_order(order: OrderCreate, db: DatabaseManager = Depends(get_db)
         
         db_logger.info(f"Starting database transaction for order {order_id}")
         
-        # Create the order
+        # Create the order (now with lender_id support)
         order_query = """
         INSERT INTO orders (id, order_number, student_id, lender_id, total_items, total_value, notes, expected_return_date)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
@@ -2631,6 +2909,132 @@ async def trigger_overdue_notification(order_id: str, db: DatabaseManager = Depe
     except Exception as e:
         api_logger.error(f"Error triggering overdue notification: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to send overdue notification")
+
+@app.post("/setup-lenders-table")
+async def setup_lenders_table(db: DatabaseManager = Depends(get_db)):
+    """Create the lenders table if it doesn't exist"""
+    try:
+        create_table_query = """
+        CREATE TABLE IF NOT EXISTS lenders (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            name VARCHAR(200) NOT NULL,
+            department VARCHAR(100) NOT NULL,
+            email VARCHAR(200),
+            phone VARCHAR(20),
+            designation VARCHAR(100),
+            employee_id VARCHAR(50),
+            is_active BOOLEAN DEFAULT true,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+        
+        db.execute_command(create_table_query, ())
+        
+        # Insert sample data
+        sample_data_query = """
+        INSERT INTO lenders (name, department, email, designation, employee_id) VALUES
+        ('Dr. John Smith', 'Computer Science', 'john.smith@college.edu', 'Professor', 'CS001'),
+        ('Prof. Sarah Johnson', 'Information Technology', 'sarah.johnson@college.edu', 'Associate Professor', 'IT001'),
+        ('Mr. Mike Brown', 'Computer Science', 'mike.brown@college.edu', 'Lab Assistant', 'CS002'),
+        ('Dr. Lisa Wilson', 'Data Science', 'lisa.wilson@college.edu', 'Professor', 'DS001')
+        ON CONFLICT DO NOTHING
+        """
+        
+        db.execute_command(sample_data_query, ())
+        
+        return {"message": "Lenders table created successfully", "status": "success"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create lenders table: {str(e)}")
+
+@app.post("/api/database/add-lender-column")
+async def add_lender_column_to_orders(db: DatabaseManager = Depends(get_db)):
+    """Add lender_id column to orders table if it doesn't exist"""
+    try:
+        # Check if column already exists
+        check_query = """
+        SELECT column_name 
+        FROM information_schema.columns 
+        WHERE table_name='orders' AND column_name='lender_id'
+        """
+        
+        existing = db.execute_query(check_query, ())
+        
+        if existing:
+            return {"message": "lender_id column already exists", "status": "already_exists"}
+        
+        # Add the column
+        alter_query = "ALTER TABLE orders ADD COLUMN lender_id UUID"
+        db.execute_command(alter_query, ())
+        
+        # Add index for performance
+        index_query = "CREATE INDEX IF NOT EXISTS idx_orders_lender_id ON orders(lender_id)"
+        db.execute_command(index_query, ())
+        
+        return {"message": "lender_id column added successfully", "status": "success"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add lender_id column: {str(e)}")
+
+@app.get("/api/database/check-invoices-table")
+async def check_invoices_table(db: DatabaseManager = Depends(get_db)):
+    """Check the structure of the invoices table"""
+    try:
+        # Check if table exists and get column info
+        check_query = """
+        SELECT column_name, data_type, is_nullable
+        FROM information_schema.columns 
+        WHERE table_name='invoices'
+        ORDER BY ordinal_position
+        """
+        
+        columns = db.execute_query(check_query, ())
+        
+        if not columns:
+            return {"message": "invoices table does not exist", "columns": []}
+        
+        return {
+            "message": "invoices table structure",
+            "columns": [{"name": col["column_name"], "type": col["data_type"], "nullable": col["is_nullable"]} for col in columns]
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to check invoices table: {str(e)}")
+
+@app.post("/api/database/add-missing-invoice-columns")
+async def add_missing_invoice_columns(db: DatabaseManager = Depends(get_db)):
+    """Add missing columns to invoices table"""
+    try:
+        # Check what columns are missing
+        check_query = """
+        SELECT column_name 
+        FROM information_schema.columns 
+        WHERE table_name='invoices' AND column_name IN ('lender_id', 'issued_by_lender')
+        """
+        
+        existing = db.execute_query(check_query, ())
+        existing_cols = [col["column_name"] for col in existing] if existing else []
+        
+        added_columns = []
+        
+        # Add lender_id if missing
+        if 'lender_id' not in existing_cols:
+            db.execute_command("ALTER TABLE invoices ADD COLUMN lender_id UUID", ())
+            added_columns.append('lender_id')
+        
+        # Add issued_by_lender if missing  
+        if 'issued_by_lender' not in existing_cols:
+            db.execute_command("ALTER TABLE invoices ADD COLUMN issued_by_lender UUID", ())
+            added_columns.append('issued_by_lender')
+        
+        if added_columns:
+            return {"message": f"Added columns: {', '.join(added_columns)}", "status": "success"}
+        else:
+            return {"message": "All required columns already exist", "status": "no_changes"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add invoice columns: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn

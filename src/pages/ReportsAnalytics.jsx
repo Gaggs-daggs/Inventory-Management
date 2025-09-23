@@ -6,6 +6,7 @@ import {
   Chip, IconButton, Tooltip, Switch, FormControlLabel, Divider,
   Dialog, DialogTitle, DialogContent, DialogActions
 } from '@mui/material';
+import NotificationService from '../services/notificationService';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend,
   PieChart, Pie, Cell, LineChart, Line, ResponsiveContainer, AreaChart, Area
@@ -401,9 +402,9 @@ function ReportsAnalytics() {
               ? `Exported ${data.length} orders (${processedData.length} total rows including items) to CSV`
               : `Exported ${processedData.length} ${module} records to CSV`;
             
-            // You could replace this with a proper toast notification
+            // Use notification service instead of alert
             setTimeout(() => {
-              alert(message);
+              NotificationService.success('Export Complete', message);
             }, 100);
           } else {
             throw new Error(`No ${module} data to export`);
@@ -448,13 +449,13 @@ function ReportsAnalytics() {
       if (successCount === modules.length) {
         setError(null);
         setTimeout(() => {
-          alert(`🎉 Complete! Successfully exported all ${successCount} modules to CSV files. Check your downloads folder.`);
+          NotificationService.success('Export Complete', `Successfully exported all ${successCount} modules to CSV files. Check your downloads folder.`);
         }, 100);
       } else if (successCount > 0) {
         const message = `Partially successful: ${successCount}/${modules.length} modules exported. Errors: ${errorMessages.join('; ')}`;
         setError(message);
         setTimeout(() => {
-          alert(`⚠️ ${message}`);
+          NotificationService.warning('Partial Export', message);
         }, 100);
       } else {
         const message = `Export failed for all modules. Errors: ${errorMessages.join('; ')}`;
@@ -500,9 +501,9 @@ function ReportsAnalytics() {
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
         
-        alert(`✅ Test export successful! ${data.length} products exported.`);
+        NotificationService.success('Test Export Complete', `Test export successful! ${data.length} products exported.`);
       } else {
-        alert('❌ No data received from API');
+        NotificationService.error('Export Failed', 'No data received from API');
       }
     } catch (error) {
       console.error('Test export error:', error);

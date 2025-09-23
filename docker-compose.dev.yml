@@ -1,0 +1,139 @@
+services:
+  # PostgreSQL Database with Complete Unified Schema
+  postgres:
+    image: postgres:15-alpine
+    container_name: inventory_postgres_dev
+    environment:
+      POSTGRES_DB: inventory_management
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: gugan@2022
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./unified_database_schema.sql:/docker-entrypoint-initdb.d/01-unified-schema.sql
+      - ./database/sample_data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventory_management"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: >
+      postgres 
+      -c max_connections=200
+      -c shared_buffers=512MB
+      -c effective_cache_size=2GB
+      -c work_mem=16MB
+      -c maintenance_work_mem=256MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+
+  # pgAdmin4 for PostgreSQL Management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: inventory_pgadmin_dev
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@inventory.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: 'False'
+    volumes:
+      - pgadmin_data_dev:/var/lib/pgadmin
+      - ./pgadmin-servers.json:/pgadmin4/servers.json
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost/misc/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  # FastAPI Backend with Secure Authentication
+  backend:
+    build: .
+    container_name: inventory_backend_dev
+    environment:
+      - DATABASE_URL=postgresql://postgres:gugan@2022@postgres:5432/inventory_management
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=inventory_management
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=gugan@2022
+      - POSTGRES_PORT=5432
+      - PYTHONPATH=/app/backend
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://frontend:3000,http://127.0.0.1:3000
+      - JWT_SECRET_KEY=inventory-college-system-super-secret-key-2025
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=60
+      - REFRESH_TOKEN_EXPIRE_DAYS=7
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=College@2025
+      - ADMIN_EMAIL=admin@college.edu
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+      - ./sample_invoices:/app/sample_invoices
+      - ./backend:/app/backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health", "||", "exit", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+
+  # React Frontend Development Server
+  frontend:
+    image: node:18-alpine
+    container_name: inventory_frontend_dev
+    working_dir: /app
+    volumes:
+      - .:/app
+      - node_modules_dev:/app/node_modules
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 3000"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000
+      - VITE_API_URL=http://localhost:8000
+      - CHOKIDAR_USEPOLLING=true
+      - NODE_ENV=development
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000", "||", "exit", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+volumes:
+  postgres_data_dev:
+    driver: local
+  pgadmin_data_dev:
+    driver: local
+  node_modules_dev:
+    driver: local

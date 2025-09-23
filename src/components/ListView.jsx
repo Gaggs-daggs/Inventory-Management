@@ -194,7 +194,7 @@ const ListView = ({ type = 'products', currentUser }) => {
         { key: 'name', label: 'Full Name', type: 'text' },
         { key: 'email', label: 'Email', type: 'email' },
         { key: 'phone', label: 'Phone', type: 'text' },
-        { key: 'course', label: 'Course', type: 'text' },
+        { key: 'department', label: 'Course', type: 'text' },
         { key: 'year_of_study', label: 'Year', type: 'number' },
         { key: 'is_active', label: 'Status', type: 'status' }
       ]
@@ -460,13 +460,21 @@ const ListView = ({ type = 'products', currentUser }) => {
           const configErrors = emailResults.some(r => r.errors && r.errors.some(e => e.includes('not configured')));
           
           if (configErrors) {
-            setError(`${overdueOrders.length} order(s) automatically marked as overdue but email service is not configured. Please contact administrator.`);
+            const message = `${overdueOrders.length} order(s) automatically marked as overdue but email service is not configured. Please contact administrator.`;
+            setError(message);
+            NotificationService.warning('Email Service Issue', message);
           } else if (successfulEmails.length > 0 && failedEmails.length === 0) {
-            setSuccess(`${overdueOrders.length} order(s) automatically marked as overdue and email notifications sent successfully!`);
+            const message = `${overdueOrders.length} order(s) automatically marked as overdue and email notifications sent successfully`;
+            setSuccess(message + '!');
+            NotificationService.success('Overdue Processing Complete', message);
           } else if (successfulEmails.length > 0 && failedEmails.length > 0) {
-            setSuccess(`${overdueOrders.length} order(s) marked as overdue. ${successfulEmails.length} email(s) sent successfully, ${failedEmails.length} failed - check email configuration.`);
+            const message = `${overdueOrders.length} order(s) marked as overdue. ${successfulEmails.length} email(s) sent successfully, ${failedEmails.length} failed`;
+            setSuccess(message + ' - check email configuration.');
+            NotificationService.warning('Partial Email Success', message);
           } else if (failedEmails.length > 0) {
-            setError(`${overdueOrders.length} order(s) marked as overdue but all email notifications failed. Please check email configuration.`);
+            const message = `${overdueOrders.length} order(s) marked as overdue but all email notifications failed. Please check email configuration.`;
+            setError(message);
+            NotificationService.error('Email Notifications Failed', message);
           }
         }
         }
@@ -482,7 +490,9 @@ const ListView = ({ type = 'products', currentUser }) => {
         }
       } catch (error) {
         console.error('Error updating overdue orders:', error);
-        setError(`Error processing overdue orders: ${error.message}`);
+        const errorMessage = `Error processing overdue orders: ${error.message}`;
+        setError(errorMessage);
+        NotificationService.error('Overdue Processing Error', errorMessage);
       }
     } else {
       // Update timestamp even if no overdue orders found
@@ -649,11 +659,13 @@ const ListView = ({ type = 'products', currentUser }) => {
   const addCourse = async () => {
     if (!newCourseName.trim()) {
       setError('Please enter a course name');
+      NotificationService.error('Validation Error', 'Please enter a course name');
       return;
     }
 
     if (courses.includes(newCourseName.trim())) {
       setError('This course already exists');
+      NotificationService.warning('Duplicate Course', 'This course already exists');
       return;
     }
 
@@ -758,7 +770,7 @@ const ListView = ({ type = 'products', currentUser }) => {
   const createCourse = async () => {
     try {
       if (!courseForm.trim()) {
-        alert('Course name is required');
+        NotificationService.error('Validation Error', 'Course name is required');
         return;
       }
 
@@ -767,23 +779,23 @@ const ListView = ({ type = 'products', currentUser }) => {
       if (!courses.includes(newCourse)) {
         setCourses(prev => [...prev, newCourse]);
         setCourseForm('');
-        alert('Course added successfully');
+        NotificationService.success('Course Added', 'Course added successfully');
       } else {
-        alert('Course already exists');
+        NotificationService.warning('Duplicate Course', 'Course already exists');
       }
     } catch (error) {
       console.error('Error creating course:', error);
-      alert('Failed to create course');
+      NotificationService.error('Creation Failed', 'Failed to create course');
     }
   };
 
   const deleteCourse = async (courseToDelete) => {
     try {
       setCourses(prev => prev.filter(course => course !== courseToDelete));
-      alert('Course deleted successfully');
+      NotificationService.success('Course Deleted', 'Course deleted successfully');
     } catch (error) {
       console.error('Error deleting course:', error);
-      alert('Failed to delete course');
+      NotificationService.error('Deletion Failed', 'Failed to delete course');
     }
   };
 
@@ -839,7 +851,9 @@ const ListView = ({ type = 'products', currentUser }) => {
       
       if (missingFields.length > 0) {
         const missingFieldNames = missingFields.map(field => field.label).join(', ');
-        setError(`Please fill in all required fields: ${missingFieldNames}`);
+        const errorMessage = `Please fill in all required fields: ${missingFieldNames}`;
+        setError(errorMessage);
+        NotificationService.error('Validation Error', errorMessage);
         setSubmitting(false);
         return;
       }
@@ -944,6 +958,9 @@ const ListView = ({ type = 'products', currentUser }) => {
             break;
           case 'orders':
             NotificationService.orderCreated(itemName);
+            break;
+          case 'lenders':
+            NotificationService.staffCreated(itemName);
             break;
           default:
             NotificationService.success(
@@ -1077,6 +1094,7 @@ const ListView = ({ type = 'products', currentUser }) => {
         console.log('Validation failed:', errorMessage);
         console.log('Current bulkItems for orders:', bulkItems);
         setError(errorMessage);
+        NotificationService.error('Validation Error', errorMessage);
         setSubmitting(false);
         return;
       }
@@ -1177,7 +1195,9 @@ const ListView = ({ type = 'products', currentUser }) => {
       }
     } catch (error) {
       console.error('Bulk creation error:', error);
-      setError(`Failed to create bulk ${type}: ${error.message}`);
+      const errorMessage = `Failed to create bulk ${type}: ${error.message}`;
+      setError(errorMessage);
+      NotificationService.error('Bulk Creation Failed', errorMessage);
       // Don't close dialog on error so user can retry
     } finally {
       setSubmitting(false);
@@ -1802,10 +1822,14 @@ const ListView = ({ type = 'products', currentUser }) => {
           
           // Update success message with email results
           if (emailResult.results?.errors?.some(error => error.includes('not configured'))) {
-            setError('Order marked as overdue but email service is not configured. Please contact administrator to set up email notifications.');
+            const message = 'Order marked as overdue but email service is not configured. Please contact administrator to set up email notifications.';
+            setError(message);
+            NotificationService.warning('Email Service Issue', message);
           }
           else if (emailResult.results?.student_email_sent && emailResult.results?.admin_email_sent) {
-            setSuccess('Order marked as overdue and email notifications sent to student and admin successfully!');
+            const message = 'Order marked as overdue and email notifications sent to student and admin successfully';
+            setSuccess(message + '!');
+            NotificationService.success('Overdue Notice Sent', message);
           } else if (emailResult.results?.student_email_sent || emailResult.results?.admin_email_sent) {
             const sentTo = emailResult.results?.student_email_sent ? 'student' : 'admin';
             const errors = emailResult.results?.errors || [];

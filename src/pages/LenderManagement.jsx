@@ -8,8 +8,7 @@ import {
 } from '@mui/material';
 import {
   PersonOutline, Business, Phone, Email, Add, Edit, Delete, Search,
-  Badge, LocationOn, Security, MonetizationOn, Refresh, AdminPanelSettings,
-  DeleteSweep, Person as PersonIcon
+  Badge, Refresh, DeleteSweep, Person as PersonIcon
 } from '@mui/icons-material';
 import CompactFilters from '../components/CompactFilters';
 
@@ -47,13 +46,7 @@ const LenderManagement = ({ currentUser }) => {
     phone: '',
     department: '',
     designation: '',
-    employee_id: '',
-    office_location: '',
-    authority_level: 'standard',
-    can_approve_lending: true,
-    can_lend_high_value: false,
-    is_active: true,
-    notes: ''
+    employee_id: ''
   });
 
   // Staff configuration for CompactFilters
@@ -71,8 +64,7 @@ const LenderManagement = ({ currentUser }) => {
     phone: '',
     department: '',
     designation: '',
-    employee_id: '',
-    authority_level: 'standard'
+    employee_id: ''
   }]);
 
   useEffect(() => {
@@ -288,41 +280,11 @@ const LenderManagement = ({ currentUser }) => {
         });
       }
 
-      // Authority level filter
-      if (customFilters.authorityLevel && customFilters.authorityLevel.length > 0) {
-        filtered = filtered.filter(lender => {
-          return customFilters.authorityLevel.includes(lender.authority_level);
-        });
-      }
-
-      // Approval permission filter
-      if (customFilters.approveLending && customFilters.approveLending.length > 0) {
-        filtered = filtered.filter(lender => {
-          const permission = lender.can_approve_lending ? 'Can Approve Lending' : 'Cannot Approve Lending';
-          return customFilters.approveLending.includes(permission);
-        });
-      }
-
-      // High value lending permission filter
-      if (customFilters.highValueLending && customFilters.highValueLending.length > 0) {
-        filtered = filtered.filter(lender => {
-          const permission = lender.can_lend_high_value ? 'Can Lend High Value' : 'Cannot Lend High Value';
-          return customFilters.highValueLending.includes(permission);
-        });
-      }
-
       // Employee ID filter
       if (customFilters.employeeId) {
         filtered = filtered.filter(lender => {
           const employeeId = lender.employee_id || '';
           return employeeId.toLowerCase().includes(customFilters.employeeId.toLowerCase());
-        });
-      }
-
-      // Office location filter
-      if (customFilters.officeLocation && customFilters.officeLocation.length > 0) {
-        filtered = filtered.filter(lender => {
-          return customFilters.officeLocation.includes(lender.office_location);
         });
       }
     }
@@ -415,8 +377,7 @@ const LenderManagement = ({ currentUser }) => {
       phone: '',
       department: '',
       designation: '',
-      employee_id: '',
-      authority_level: 'standard'
+      employee_id: ''
     }]);
   };
 
@@ -476,8 +437,7 @@ const LenderManagement = ({ currentUser }) => {
         phone: '',
         department: '',
         designation: '',
-        employee_id: '',
-        authority_level: 'standard'
+        employee_id: ''
       }]);
       fetchLenders();
       setTimeout(() => setSuccess(''), 5000);
@@ -603,13 +563,7 @@ const LenderManagement = ({ currentUser }) => {
       phone: '',
       department: '',
       designation: '',
-      employee_id: '',
-      office_location: '',
-      authority_level: 'standard',
-      can_approve_lending: true,
-      can_lend_high_value: false,
-      is_active: true,
-      notes: ''
+      employee_id: ''
     });
     setBulkStaff([{
       name: '',
@@ -617,8 +571,7 @@ const LenderManagement = ({ currentUser }) => {
       phone: '',
       department: '',
       designation: '',
-      employee_id: '',
-      authority_level: 'standard'
+      employee_id: ''
     }]);
   };
 
@@ -630,14 +583,7 @@ const LenderManagement = ({ currentUser }) => {
       phone: lender.phone || '',
       department: lender.department,
       designation: lender.designation || '',
-      employee_id: lender.employee_id || '',
-      office_location: lender.office_location || '',
-      authority_level: lender.authority_level,
-      can_approve_lending: lender.can_approve_lending,
-      can_lend_high_value: lender.can_lend_high_value,
-      max_lending_value: lender.max_lending_value,
-      is_active: lender.is_active,
-      notes: lender.notes || ''
+      employee_id: lender.employee_id || ''
     });
     setIsEditDialogOpen(true);
   };
@@ -645,24 +591,6 @@ const LenderManagement = ({ currentUser }) => {
   const openDeleteDialog = (lender) => {
     setSelectedLender(lender);
     setIsDeleteDialogOpen(true);
-  };
-
-  const getAuthorityColor = (level) => {
-    switch (level) {
-      case 'admin': return 'error';
-      case 'senior': return 'warning';
-      case 'standard': return 'primary';
-      default: return 'default';
-    }
-  };
-
-  const getAuthorityIcon = (level) => {
-    switch (level) {
-      case 'admin': return <AdminPanelSettings />;
-      case 'senior': return <Security />;
-      case 'standard': return <PersonOutline />;
-      default: return <PersonOutline />;
-    }
   };
 
   const formatCurrency = (amount) => {
@@ -1349,17 +1277,6 @@ const LenderManagement = ({ currentUser }) => {
                 ))}
               </Select>
             </FormControl>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={formData.is_active}
-                  onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
-                  color="primary"
-                />
-              }
-              label="Active Status"
-              sx={{ mt: 1 }}
-            />
           </Box>
         </DialogContent>
         <DialogActions>

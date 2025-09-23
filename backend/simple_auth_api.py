@@ -15,14 +15,21 @@ import psycopg2
 simple_auth_router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
 def get_db_connection():
-    """Get database connection"""
+    """Get database connection using environment variables"""
     try:
+        import os
+        host = os.getenv('POSTGRES_HOST', 'localhost')
+        port = int(os.getenv('POSTGRES_PORT', 5433))
+        database = os.getenv('POSTGRES_DB', 'inventory_management')
+        user = os.getenv('POSTGRES_USER', 'postgres')
+        password = os.getenv('POSTGRES_PASSWORD', 'gugan@2022')
+        
         return psycopg2.connect(
-            host="localhost",
-            database="inventory_management",
-            user="postgres",
-            password="gugan@2022",  # Updated to correct password
-            port="5432"
+            host=host,
+            database=database,
+            user=user,
+            password=password,
+            port=port
         )
     except Exception as e:
         print(f"Database connection failed: {e}")
@@ -31,13 +38,10 @@ def get_db_connection():
 def sync_user_to_database(user):
     """Sync user to PostgreSQL database - fixed for actual schema"""
     try:
-        conn = psycopg2.connect(
-            host="localhost",
-            database="inventory_management",
-            user="postgres",
-            password="gugan@2022",
-            port="5432"
-        )
+        conn = get_db_connection()
+        if not conn:
+            return False
+            
         cursor = conn.cursor()
         
         # Create a simple password hash

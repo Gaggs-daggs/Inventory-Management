@@ -19,12 +19,20 @@ logger = logging.getLogger(__name__)
 class DatabaseManager:
     def __init__(self):
         # Get database configuration from environment variables with fallbacks
+        # Use POSTGRES_HOST for Docker compatibility, fallback to DATABASE_HOST, then localhost
+        host = os.getenv('POSTGRES_HOST', os.getenv('DATABASE_HOST', 'localhost'))
+        port = int(os.getenv('POSTGRES_PORT', os.getenv('DATABASE_PORT', 5433)))
+        
+        # If running in Docker, use port 5432, otherwise use 5433 for local
+        if host == 'postgres':  # Docker container name
+            port = 5432
+        
         self.connection_params = {
-            'host': os.getenv('DATABASE_HOST', 'localhost'),
-            'database': os.getenv('DATABASE_NAME', 'inventory_management'),
-            'user': os.getenv('DATABASE_USER', 'postgres'),
-            'password': os.getenv('DATABASE_PASSWORD', 'gugan@2022'),  # fallback to current password
-            'port': int(os.getenv('DATABASE_PORT', 5432))
+            'host': host,
+            'database': os.getenv('POSTGRES_DB', os.getenv('DATABASE_NAME', 'inventory_management')),
+            'user': os.getenv('POSTGRES_USER', os.getenv('DATABASE_USER', 'postgres')),
+            'password': os.getenv('POSTGRES_PASSWORD', os.getenv('DATABASE_PASSWORD', 'gugan@2022')),
+            'port': port
         }
         self.connection = None
         
@@ -290,7 +298,7 @@ def get_db():
     return db_manager
 
 # SQLAlchemy setup for authentication and ORM
-DATABASE_URL = "postgresql://postgres:gugan@2022@localhost:5432/inventory_management"
+DATABASE_URL = "postgresql://postgres:gugan@2022@localhost:5433/inventory_management"
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
