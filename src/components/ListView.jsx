@@ -138,8 +138,8 @@ const ListView = ({ type = 'products', currentUser }) => {
           name: '',
           email: '',
           phone: '',
-          year_of_study: '',
-          course: ''
+          department: '',
+          year_of_study: ''
         };
       case 'orders':
         return {
@@ -239,15 +239,28 @@ const ListView = ({ type = 'products', currentUser }) => {
         ];
       case 'students':
         return [
-          { key: 'student_id', label: 'Student ID', type: 'text', required: true },
+          { key: 'student_id', label: 'Student ID', type: 'text', required: false }, // Optional - backend can auto-generate
           { key: 'name', label: 'Full Name', type: 'text', required: true },
-          { key: 'email', label: 'Email', type: 'email', required: true }, // Made required
-          { key: 'phone', label: 'Phone Number', type: 'text', required: false }, // Optional
+          { key: 'email', label: 'Email', type: 'email', required: true },
+          { key: 'phone', label: 'Phone Number', type: 'text', required: false },
+          { key: 'department', label: 'Department', type: 'select', required: true,
+            options: [
+              { value: 'Computer Science', label: 'Computer Science' },
+              { value: 'Electrical Engineering', label: 'Electrical Engineering' },
+              { value: 'Mechanical Engineering', label: 'Mechanical Engineering' },
+              { value: 'Civil Engineering', label: 'Civil Engineering' },
+              { value: 'Information Technology', label: 'Information Technology' },
+              { value: 'Chemical Engineering', label: 'Chemical Engineering' },
+              { value: 'Aerospace Engineering', label: 'Aerospace Engineering' },
+              { value: 'Biotechnology', label: 'Biotechnology' },
+              { value: 'Physics', label: 'Physics' },
+              { value: 'Mathematics', label: 'Mathematics' },
+              { value: 'Chemistry', label: 'Chemistry' },
+              { value: 'Biology', label: 'Biology' }
+            ]
+          },
           { key: 'year_of_study', label: 'Year of Study', type: 'select', 
-            options: [1, 2, 3, 4].map(year => ({ value: year, label: `Year ${year}` })), required: true }, // Made required
-          { key: 'course', label: 'Course', type: 'searchable_select', required: true,
-            options: courses?.map(course => ({ value: course, label: course })) || [],
-            allowAdd: true }
+            options: [1, 2, 3, 4].map(year => ({ value: year, label: `Year ${year}` })), required: true }
         ];
       case 'orders':
         return [
@@ -982,7 +995,9 @@ const ListView = ({ type = 'products', currentUser }) => {
         );
       } else if (type === 'students') {
         validItems = bulkItems.filter(student => 
-          student.name && student.name.trim() && student.student_id && student.student_id.trim() && student.email && student.email.trim()
+          student.name && student.name.trim() && 
+          student.email && student.email.trim() && 
+          student.department && student.department.trim()
         );
       } else if (type === 'orders') {
         console.log('Validating orders, bulkItems:', bulkItems);
@@ -1056,7 +1071,7 @@ const ListView = ({ type = 'products', currentUser }) => {
 
       if (validItems.length === 0) {
         const requiredFields = type === 'products' ? 'name and SKU' : 
-                              type === 'students' ? 'name and email' :
+                              type === 'students' ? 'name, email, and department' :
                               type === 'orders' ? 'student, product, lender and quantity' : 'required fields';
         const errorMessage = `Please add at least one valid ${moduleName} with ${requiredFields}`;
         console.log('Validation failed:', errorMessage);

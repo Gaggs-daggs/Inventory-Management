@@ -82,9 +82,19 @@ const defaultCourses = [
   "M.Tech"
 ];
 
+// Helper function for ordinal suffixes
+const getOrdinalSuffix = (num) => {
+  const j = num % 10;
+  const k = num % 100;
+  if (j === 1 && k !== 11) return 'st';
+  if (j === 2 && k !== 12) return 'nd';
+  if (j === 3 && k !== 13) return 'rd';
+  return 'th';
+};
+
 function StudentManagement() {
-  const [students, setStudents] = useState(sampleStudents);
-  const [filteredStudents, setFilteredStudents] = useState(sampleStudents);
+  const [students, setStudents] = useState([]);
+  const [filteredStudents, setFilteredStudents] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -93,6 +103,7 @@ function StudentManagement() {
   const [newCourseName, setNewCourseName] = useState('');
   const [editingStudent, setEditingStudent] = useState(null);
   const [courses, setCourses] = useState(defaultCourses);
+  const [isLoading, setIsLoading] = useState(true);
   const [formData, setFormData] = useState({
     name: '',
     student_id: '',
@@ -114,6 +125,48 @@ function StudentManagement() {
     year: '',
     course: ''
   }]);
+
+  // Load students from API on component mount
+  React.useEffect(() => {
+    const loadStudents = async () => {
+      try {
+        const response = await fetch('http://localhost:8000/api/students');
+        if (response.ok) {
+          const studentsData = await response.json();
+          const formattedStudents = studentsData.map(student => ({
+            id: student.id,
+            name: student.name,
+            student_id: student.student_id,
+            email: student.email,
+            contact: student.phone || '',
+            department: student.department || '',
+            year: student.year_of_study ? `${student.year_of_study}${getOrdinalSuffix(student.year_of_study)} Year` : '',
+            project_title: student.course || '',
+            supervisor: "TBD",
+            active_loans: 0,
+            total_borrowed: 0,
+            status: student.is_active ? "Active" : "Inactive"
+          }));
+          setStudents(formattedStudents);
+          setFilteredStudents(formattedStudents);
+        } else {
+          console.error('Failed to load students');
+          // Fallback to sample data if API fails
+          setStudents(sampleStudents);
+          setFilteredStudents(sampleStudents);
+        }
+      } catch (error) {
+        console.error('Error loading students:', error);
+        // Fallback to sample data if API fails
+        setStudents(sampleStudents);
+        setFilteredStudents(sampleStudents);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadStudents();
+  }, []);
 
   // Filter students based on search and department
   React.useEffect(() => {
@@ -272,7 +325,7 @@ function StudentManagement() {
     );
   };
 
-  const handleBulkSave = () => {
+  const handleBulkSave = async () => {
     // Validate required fields
     const invalidStudents = bulkStudents.filter(student => 
       !student.name.trim() || !student.email.trim() || !student.department.trim()
@@ -283,24 +336,61 @@ function StudentManagement() {
       return;
     }
 
-    // Create new students
-    const newStudents = bulkStudents.map((student, index) => ({
-      id: Date.now() + index,
-      name: student.name.trim(),
-      student_id: student.student_id.trim() || `AUTO${Date.now()}${index}`,
-      email: student.email.trim(),
-      contact: student.phone.trim(),
-      department: student.department,
-      year: student.year,
-      project_title: student.course,
-      supervisor: "TBD",
-      active_loans: 0,
-      total_borrowed: 0,
-      status: "Active"
-    }));
+    try {
+      const createdStudents = [];
+      
+      // Create students one by one using the API
+      for (const student of bulkStudents) {
+        const studentData = {
+          student_id: student.student_id.trim() || undefined, // Let backend auto-generate if empty
+          name: student.name.trim(),
+          email: student.email.trim(),
+          phone: student.phone.trim(),
+          department: student.department,
+          year_of_study: parseInt(student.year) || 1,
+          course: student.course
+        };
 
-    setStudents(prev => [...prev, ...newStudents]);
-    handleCloseBulkAdd();
+        const response = await fetch('http://localhost:8000/api/students', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(studentData)
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || 'Failed to create student');
+        }
+
+        const createdStudent = await response.json();
+        createdStudents.push(createdStudent);
+      }
+
+      // Update local state with created students
+      setStudents(prev => [...prev, ...createdStudents.map(student => ({
+        id: student.id,
+        name: student.name,
+        student_id: student.student_id,
+        email: student.email,
+        contact: student.phone,
+        department: student.department,
+        year: `${student.year_of_study}${getOrdinalSuffix(student.year_of_study)} Year`,
+        project_title: student.course,
+        supervisor: "TBD",
+        active_loans: 0,
+        total_borrowed: 0,
+        status: "Active"
+      }))]);
+      
+      alert(`Successfully created ${createdStudents.length} students!`);
+      handleCloseBulkAdd();
+      
+    } catch (error) {
+      console.error('Error creating students:', error);
+      alert(`Failed to create students: ${error.message}`);
+    }
   };
 
   const addNewCourse = (newCourse) => {
