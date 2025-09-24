@@ -1597,9 +1597,10 @@ const ListView = ({ type = 'products', currentUser }) => {
           return status.includes(item.is_active ? 'Active' : 'Inactive');
         } else if (currentConfig.moduleType === 'products') {
           const stockLevel = item.quantity_available || 0;
+          const lowStockThreshold = item.minimum_stock_level || 10;
           let stockStatus;
           if (stockLevel === 0) stockStatus = 'Out of Stock';
-          else if (stockLevel < 10) stockStatus = 'Low Stock';
+          else if (stockLevel <= lowStockThreshold) stockStatus = 'Low Stock';
           else stockStatus = 'Available';
           return status.includes(stockStatus);
         }

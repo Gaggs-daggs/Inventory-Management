@@ -213,6 +213,20 @@ async def login(login_data: LoginRequest):
                         "role": db_result[5],
                         "status": db_result[6]
                     }
+                    
+                    # Update last_login timestamp
+                    try:
+                        update_cursor = conn.cursor()
+                        update_cursor.execute("""
+                            UPDATE users 
+                            SET last_login = CURRENT_TIMESTAMP 
+                            WHERE id = %s
+                        """, (db_result[0],))
+                        conn.commit()
+                        update_cursor.close()
+                    except Exception as e:
+                        print(f"Error updating last_login: {e}")
+                        # Don't fail login if last_login update fails
             
             cursor.close()
             conn.close()

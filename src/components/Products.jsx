@@ -511,7 +511,8 @@ const Products = () => {
 
   const getStockStatus = (product) => {
     if (product.quantity_available === 0) return { color: 'error', text: 'Out of Stock' };
-    if (product.quantity_available <= product.minimum_stock_level) return { color: 'warning', text: 'Low Stock' };
+    const lowStockThreshold = product.minimum_stock_level || 10;
+    if (product.quantity_available <= lowStockThreshold) return { color: 'warning', text: 'Low Stock' };
     return { color: 'success', text: 'In Stock' };
   };
 

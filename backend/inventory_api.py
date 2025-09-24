@@ -1511,7 +1511,7 @@ async def get_auth_users(db: DatabaseManager = Depends(get_db)):
     """Get all users for user management"""
     try:
         query = """
-        SELECT id, username, email, full_name, role, status, created_at, last_login
+        SELECT id, username, email, full_name, role, status, is_active, created_at, last_login
         FROM users 
         ORDER BY created_at DESC
         """
@@ -1528,9 +1528,12 @@ async def update_user_status(user_id: int, status_data: dict, db: DatabaseManage
         # Get the status from the request (frontend sends "active" or "inactive")
         status = status_data.get('status', 'active')
         
-        # Update the status field in the database
-        query = "UPDATE users SET status = %s WHERE id = %s"
-        result = db.execute_command(query, (status, user_id))
+        # Set is_active based on status (both fields need to be consistent for login)
+        is_active = status == 'active'
+        
+        # Update both status and is_active fields in the database
+        query = "UPDATE users SET status = %s, is_active = %s WHERE id = %s"
+        result = db.execute_command(query, (status, is_active, user_id))
         
         if result:
             return {"success": True, "message": "User status updated successfully"}
@@ -1558,8 +1561,8 @@ async def create_user(user_data: UserCreate, db: DatabaseManager = Depends(get_d
         
         # Create new user in database
         insert_query = """
-        INSERT INTO users (username, email, full_name, password_hash, role, status, created_at)
-        VALUES (%s, %s, %s, %s, %s, 'active', NOW())
+        INSERT INTO users (username, email, full_name, password_hash, role, status, is_active, created_at)
+        VALUES (%s, %s, %s, %s, %s, 'active', true, NOW())
         RETURNING id, username, email, full_name, role, status, created_at
         """
         
@@ -1645,6 +1648,9 @@ async def update_user(user_id: int, user_data: UserUpdate, db: DatabaseManager =
         if user_data.status is not None:
             update_fields.append("status = %s")
             update_values.append(user_data.status)
+            # Keep is_active in sync with status for login compatibility
+            update_fields.append("is_active = %s")
+            update_values.append(user_data.status == 'active')
         
         if not update_fields:
             raise HTTPException(status_code=400, detail="No fields provided for update")
@@ -1808,12 +1814,23 @@ async def get_low_stock_items(db: DatabaseManager = Depends(get_db)):
     """Get products with low stock"""
     try:
         query = """
-        SELECT p.id, p.name, p.quantity_available, p.minimum_stock_level, c.name as category_name
+        SELECT p.id, p.name, p.sku, p.quantity_available, 
+               CASE 
+                   WHEN p.minimum_stock_level IS NULL OR p.minimum_stock_level = 0 
+                   THEN 10 
+                   ELSE p.minimum_stock_level 
+               END as minimum_stock_level,
+               c.name as category_name
         FROM products p
         LEFT JOIN categories c ON p.category_id = c.id
-        WHERE p.quantity_available <= p.minimum_stock_level 
+        WHERE p.quantity_available <= 
+              CASE 
+                  WHEN p.minimum_stock_level IS NULL OR p.minimum_stock_level = 0 
+                  THEN 10 
+                  ELSE p.minimum_stock_level 
+              END
         AND p.status = 'active'
-        ORDER BY (p.quantity_available::float / NULLIF(p.minimum_stock_level, 0)) ASC
+        ORDER BY p.quantity_available ASC
         LIMIT 10
         """
         results = db.execute_query(query)

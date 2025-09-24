@@ -51,8 +51,7 @@ function UserManagement() {
     email: '',
     full_name: '',
     password: '',
-    role: 'sub_admin',
-    force_password_change: true
+    role: 'sub_admin'
   });
 
   useEffect(() => {
@@ -383,8 +382,7 @@ function UserManagement() {
       email: '',
       full_name: '',
       password: '',
-      role: 'sub_admin',
-      force_password_change: true
+      role: 'sub_admin'
     });
   };
 
@@ -443,8 +441,7 @@ function UserManagement() {
       email: user.email,
       full_name: user.full_name,
       password: '',
-      role: user.role,
-      force_password_change: user.force_password_change
+      role: user.role
     });
     setOpenEditDialog(true);
   };
@@ -723,17 +720,6 @@ function UserManagement() {
                   </Select>
                 </FormControl>
               </Grid>
-              <Grid item xs={12} sm={6}>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={formData.force_password_change}
-                      onChange={(e) => setFormData({...formData, force_password_change: e.target.checked})}
-                    />
-                  }
-                  label="Force password change on first login"
-                />
-              </Grid>
             </Grid>
           </DialogContent>
           <DialogActions>
@@ -793,17 +779,6 @@ function UserManagement() {
                     <MenuItem value="main_admin">Main Admin</MenuItem>
                   </Select>
                 </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={formData.force_password_change}
-                      onChange={(e) => setFormData({...formData, force_password_change: e.target.checked})}
-                    />
-                  }
-                  label="Force password change"
-                />
               </Grid>
             </Grid>
           </DialogContent>

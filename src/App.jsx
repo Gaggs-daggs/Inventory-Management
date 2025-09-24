@@ -84,19 +84,7 @@ function App() {
   
   // Get initial module from URL hash or localStorage, default to 'dashboard'
   const getInitialModule = () => {
-    // Check URL hash first (e.g., #products, #reports)
-    const hash = window.location.hash.replace('#', '');
-    if (hash && ['dashboard', 'products', 'students', 'orders', 'invoicing', 'reports', 'settings', 'users'].includes(hash)) {
-      return hash;
-    }
-    
-    // Check localStorage for last visited page
-    const savedModule = localStorage.getItem('selectedModule');
-    if (savedModule && ['dashboard', 'products', 'students', 'orders', 'invoicing', 'reports', 'settings', 'users'].includes(savedModule)) {
-      return savedModule;
-    }
-    
-    // Default to dashboard
+    // Always default to dashboard for security - role-based routing will be handled after authentication
     return 'dashboard';
   };
   
@@ -132,10 +120,22 @@ function App() {
           const user = await response.json();
           setCurrentUser(user);
           setIsAuthenticated(true);
+          
+          // Security check: Ensure current module is accessible to user
+          const savedModule = localStorage.getItem('selectedModule');
+          if (savedModule) {
+            const module = menuItems.find(item => item.id === savedModule);
+            if (!module || !module.roles.includes(user.role)) {
+              // User doesn't have access to saved module, redirect to dashboard
+              setSelectedModule('dashboard');
+              localStorage.setItem('selectedModule', 'dashboard');
+            }
+          }
         } else {
           // Token is invalid, clear storage
           localStorage.removeItem('access_token');
           localStorage.removeItem('user_data');
+          localStorage.removeItem('selectedModule');
         }
       } catch (error) {
         console.error('Auth check failed:', error);
@@ -150,6 +150,24 @@ function App() {
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
     setIsAuthenticated(true);
+    
+    // Set safe default module based on user role
+    const getDefaultModuleForRole = (role) => {
+      switch (role) {
+        case 'main_admin':
+          return 'dashboard'; // Main admin can access everything, start with dashboard
+        case 'sub_admin':
+          return 'dashboard'; // Sub admin can access most things, start with dashboard
+        case 'viewer':
+          return 'dashboard'; // Viewer should start with dashboard (read-only)
+        default:
+          return 'dashboard'; // Safe default
+      }
+    };
+    
+    // Clear any potentially unsafe saved module and set appropriate default
+    localStorage.removeItem('selectedModule');
+    setSelectedModule(getDefaultModuleForRole(user.role));
   };
 
   const handleLogout = async () => {
@@ -175,6 +193,19 @@ function App() {
     setCurrentUser(null);
     setUserMenuAnchor(null);
   };
+
+  // Validate current module access when user changes
+  useEffect(() => {
+    if (currentUser && selectedModule) {
+      const module = menuItems.find(item => item.id === selectedModule);
+      if (!module || !module.roles.includes(currentUser.role)) {
+        // User doesn't have access to current module, redirect to dashboard
+        console.warn(`User ${currentUser.username} (${currentUser.role}) doesn't have access to ${selectedModule}, redirecting to dashboard`);
+        setSelectedModule('dashboard');
+        localStorage.setItem('selectedModule', 'dashboard');
+      }
+    }
+  }, [currentUser, selectedModule]);
 
   // Generate real notifications based on system activity
   const generateNotifications = () => {
@@ -368,7 +399,35 @@ function App() {
     setSidebarOpen(!sidebarOpen);
   };
 
+  // Check if user has access to a specific module
+  const hasModuleAccess = (moduleId) => {
+    if (!currentUser) return false;
+    const module = menuItems.find(item => item.id === moduleId);
+    return module ? module.roles.includes(currentUser.role) : false;
+  };
+
+  // Render access denied message for unauthorized modules
+  const renderAccessDenied = (moduleLabel) => (
+    <Box sx={{ p: 3 }}>
+      <Typography variant="h4" gutterBottom color="error">
+        Access Denied
+      </Typography>
+      <Typography variant="body1" sx={{ color: 'text.secondary', mb: 2 }}>
+        You don't have permission to access {moduleLabel}. Your current role ({currentUser?.role}) does not have the required permissions.
+      </Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+        Please contact your administrator if you believe you should have access to this module.
+      </Typography>
+    </Box>
+  );
+
   const handleModuleChange = (moduleId) => {
+    // Security check: only allow access if user has permission
+    if (!hasModuleAccess(moduleId)) {
+      console.warn(`Access denied to module: ${moduleId} for role: ${currentUser?.role}`);
+      return; // Don't change module if user doesn't have access
+    }
+    
     setSelectedModule(moduleId);
     // Save to localStorage for persistence
     localStorage.setItem('selectedModule', moduleId);
@@ -396,6 +455,10 @@ function App() {
         case 'reports':
           return <InstrumentCluster />;
         case 'users': 
+          // Security check: Only main_admin can access User Management
+          if (!hasModuleAccess('users')) {
+            return renderAccessDenied('User Management');
+          }
           return <UserManagement />;
         default:
           return (
